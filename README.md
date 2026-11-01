@@ -35,6 +35,16 @@ npm link
 digitalownership --help
 ```
 
+`npm link` makes the local `digitalownership` command available on your
+terminal `PATH`. To remove that link later:
+
+```bash
+npm unlink -g @squaredant/digitalownership-cli
+```
+
+This removes only the terminal command link. It does not delete the cloned
+repository or revoke a DigitalOwnership pipeline integration.
+
 ### 2. Create a pipeline integration
 
 Sign in to [DigitalOwnership](https://digitalownership.squaredant.com/account),
