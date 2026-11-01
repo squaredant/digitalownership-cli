@@ -27,8 +27,10 @@ ZIP with the DigitalOwnership CLI, and uploads these private workflow artifacts:
   receipt; and
 - `registration-result.json`: the CLI result captured during the run.
 
-The archive and receipt must be retained together. The receipt alone cannot
-verify a later copy of the source archive.
+Retain both the archive and receipt in the organisation's evidence location.
+The receipt is useful operational metadata, but a verifier can directly verify
+the later archive against the public registry using the registration account
+email; the receipt is not required for that verification.
 
 ## Before You Enable It
 

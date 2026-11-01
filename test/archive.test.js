@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import test from "node:test";
 
 import { writeArchiveReceipt } from "../lib/archive.js";
@@ -49,9 +49,11 @@ test("archive receipt follows the desktop local-record convention", async () => 
     accountEmail: "owner@example.com",
   });
   const receipt = JSON.parse(await readFile(archive.receiptPath, "utf8"));
+  const packageMetadata = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 
   assert.equal(receipt.schema, "digitalownership-local-record-v1");
   assert.equal(receipt.tool, "digitalownership-cli");
+  assert.equal(receipt.toolVersion, packageMetadata.version);
   assert.equal(receipt.status, "registered");
   assert.equal(receipt.network, "arbitrum-one");
   assert.equal(receipt.transactionUrl, `https://arbiscan.io/tx/0x${"c".repeat(64)}`);
@@ -65,4 +67,29 @@ test("archive receipt follows the desktop local-record convention", async () => 
   assert.equal(receipt.logIndex, "12");
   assert.equal(receipt.eventName, "DocumentRegistered");
   assert.equal(receipt.transactionStatus, "confirmed-success");
+});
+
+test("archive-dir controls both the registered copy and receipt location", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "digitalownership-cli-archive-dir-"));
+  const sourcePath = join(directory, "report.txt");
+  const archiveDir = join(directory, "private-evidence", "release-1");
+  await writeFile(sourcePath, "pipeline report\n");
+
+  const archive = await writeArchiveReceipt({
+    sourcePath,
+    archiveDir,
+    fingerprint: {
+      documentFingerprint: "a".repeat(128),
+      hashAlgorithm: "SHA-512",
+      hashScope: "digitalownership-exact-file-v1",
+      format: "txt",
+    },
+    registration: {
+      result: { registration: { documentHash: `0x${"b".repeat(64)}` } },
+    },
+    accountEmail: "owner@example.com",
+  });
+
+  assert.match(relative(archiveDir, archive.archivePath), /^report\.[0-9a-f]{16}\.registered\.txt$/);
+  assert.match(relative(archiveDir, archive.receiptPath), /^\.DigitalOwnershipRecords\//);
 });

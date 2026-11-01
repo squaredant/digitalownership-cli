@@ -77,7 +77,41 @@ exact fingerprint in the DigitalOwnership account. One credit is spent only
 after approval. The CLI writes a registered archive and receipt unless you
 opt out explicitly.
 
-### 5. Verify later
+### 5. Store local evidence
+
+By default, `register` copies the registered file to a sibling
+`DigitalOwnershipArchive/` directory and writes its receipt beneath
+`DigitalOwnershipArchive/.DigitalOwnershipRecords/`. Set `--archive-dir` to
+place both in your own private evidence directory:
+
+```bash
+digitalownership register ./out/report.pdf --account \
+  --approval required --wait \
+  --archive-dir ./private-evidence/releases/2026-11-01
+```
+
+The registered copy is written directly in that directory; its receipt is
+written beneath `.DigitalOwnershipRecords/` within it.
+
+If your pipeline already preserves the exact source file, avoid the extra copy
+and choose the private receipt location explicitly:
+
+```bash
+digitalownership register ./out/report.pdf --account \
+  --approval required --wait \
+  --no-archive \
+  --receipt-out ./private-evidence/report.digitalownership.json
+```
+
+`--no-archive` always requires `--receipt-out`. The receipt is useful private
+metadata and may include the account email; do not deploy it with public files.
+It is not required to verify the later file against the public registry.
+
+For web-publication workflows, use `--receipt-dir` instead. It stores the two
+registered archive copies and their private receipts under the directory you
+choose. See the [web publication quick start](examples/web-publication/README.md).
+
+### 6. Verify later
 
 ```bash
 digitalownership verify ./DigitalOwnershipArchive/report.<registry-key>.registered.pdf \
@@ -87,6 +121,23 @@ digitalownership verify ./DigitalOwnershipArchive/report.<registry-key>.register
 Verification fingerprints the supplied file again and checks the resulting
 registration key against the public registry. Use the email address associated
 with the account registration.
+
+### Pipeline output
+
+Every completed registration prints one JSON object to standard output. Read
+the returned paths rather than reconstructing archive filenames yourself:
+
+```bash
+registration_result="$(digitalownership register ./out/report.pdf --account --approval none \
+  --archive-dir ./private-evidence/releases/2026-11-01)"
+archive_path="$(printf '%s' "$registration_result" | jq -er '.archive.archivePath')"
+account_email="$(printf '%s' "$registration_result" | jq -er '.archive.receipt.accountEmail')"
+
+digitalownership verify "$archive_path" --email "$account_email"
+```
+
+The same result exposes `.archive.receiptPath`. Approval links are printed to
+standard error, so they do not corrupt the captured JSON output.
 
 ## Core Commands
 
@@ -172,7 +223,9 @@ digitalownership publication retain ...
 digitalownership provenance init|prepare|attest|verify ...
 ```
 
-Run `digitalownership <command> --help` for the complete options and examples.
+Run `digitalownership --help` for the command reference. The linked pipeline,
+publication, and provenance guides above provide complete options and examples
+for those workflows.
 
 ## Security And Limits
 
@@ -192,8 +245,3 @@ npm test
 python3 test-vectors/scripts/verify-vectors.py
 npm run example:model-provenance
 ```
-
-The CLI, provenance support, and web-publication protocol remain in this
-repository because their formats and releases are version-coupled. Keep the
-WordPress plugin in a separate repository because it is a separately
-distributed product with its own release cycle.

@@ -17,7 +17,7 @@ Usage:
   digitalownership doctor [--verification-url <url>]
   digitalownership token [--pipeline-api-url <url>]
   digitalownership balance [--pipeline-api-url <url>]
-  digitalownership register <file> --account --approval none|required [--wait] [--dry-run] [--no-archive --receipt-out <path>]
+  digitalownership register <file> --account --approval none|required [--wait] [--dry-run] [--archive-dir <private-directory>] [--no-archive --receipt-out <path>]
   digitalownership publication manifest --receipt <receipt.json> --archive <registered-file> --url <https-url> --label <label> --publisher <publisher> --out <manifest.json> [--email <public-account-email>] [--published-at <ISO-8601>]
   digitalownership publication publish <content.json-or-md> --account --url <https-url> --label <label> --publisher <publisher> --approval required --wait --manifest-out <manifest.json> --receipt-dir <private-directory> [--published-at <ISO-8601>]
   digitalownership publication retain --receipt <receipt.json> --file <registered-file> --out <private-copy>
@@ -49,7 +49,7 @@ function parseOptions(args) {
       continue;
     }
     const name = value.slice(2);
-    if (!new Set(["email", "verification-url", "pipeline-api-url", "approval", "account", "dry-run", "no-archive", "receipt-out", "wait", "receipt", "archive", "file", "url", "label", "publisher", "out", "manifest-out", "receipt-dir", "published-at", "kind", "created-at", "dataset-id", "template", "base-dir", "lineage", "model", "metrics", "attestation", "attestation-id", "lineage-registry-key", "model-registry-key", "metrics-registry-key", "lineage-receipt", "model-receipt", "metrics-receipt"]).has(name)) {
+    if (!new Set(["email", "verification-url", "pipeline-api-url", "approval", "account", "dry-run", "no-archive", "receipt-out", "archive-dir", "wait", "receipt", "archive", "file", "url", "label", "publisher", "out", "manifest-out", "receipt-dir", "published-at", "kind", "created-at", "dataset-id", "template", "base-dir", "lineage", "model", "metrics", "attestation", "attestation-id", "lineage-registry-key", "model-registry-key", "metrics-registry-key", "lineage-receipt", "model-receipt", "metrics-receipt"]).has(name)) {
       throw new Error(`Unknown option: ${value}`);
     }
     if (new Set(["account", "dry-run", "no-archive", "wait"]).has(name)) {
@@ -285,6 +285,10 @@ async function main() {
     process.stdout.write(HELP);
     return;
   }
+  if (args.includes("--help") || args.includes("-h")) {
+    process.stdout.write(HELP);
+    return;
+  }
 
   const { options, positional } = parseOptions(args);
   const url = options["verification-url"];
@@ -377,11 +381,14 @@ async function main() {
   }
   if (command === "register") {
     if (positional.length !== 1 || !options.account) {
-      throw new Error("Usage: digitalownership register <file> --account --approval none|required [--wait] [--dry-run]");
+      throw new Error("Usage: digitalownership register <file> --account --approval none|required [--wait] [--dry-run] [--archive-dir <private-directory>] [--no-archive --receipt-out <path>]");
     }
     if (options.email) throw new Error("--email is not used for account registration. The authenticated pipeline account supplies the private receipt email.");
     if (options["no-archive"] && !options["receipt-out"]) {
       throw new Error("--no-archive requires --receipt-out <path> so the registration receipt is retained.");
+    }
+    if (options["no-archive"] && options["archive-dir"]) {
+      throw new Error("--archive-dir cannot be used with --no-archive.");
     }
     if (options.approval === "required") {
       if (options["dry-run"]) throw new Error("--dry-run is available only with --approval none.");
@@ -398,7 +405,7 @@ async function main() {
       if (approved.status !== "approved" || !approved.registrationRequestId) throw new Error(`Pipeline approval is ${approved.status || "not approved"}.`);
       const registration = await waitForRegistration(approved.registrationRequestId, { token: identity.token, url: options["pipeline-api-url"] });
       if (registration.status !== "completed") throw new Error(registration.error || "Registration failed.");
-      const archive = await writeArchiveReceipt({ sourcePath: positional[0], fingerprint: result.fingerprint, registration, accountEmail: identity.email, noArchive: Boolean(options["no-archive"]), receiptOut: options["receipt-out"] });
+      const archive = await writeArchiveReceipt({ sourcePath: positional[0], fingerprint: result.fingerprint, registration, accountEmail: identity.email, noArchive: Boolean(options["no-archive"]), receiptOut: options["receipt-out"], archiveDir: options["archive-dir"] });
       process.stdout.write(`${JSON.stringify({ ok: true, ...result, approval: approved, registration, archive })}\n`);
       return;
     }
@@ -423,6 +430,7 @@ async function main() {
       accountEmail: identity.email,
       noArchive: Boolean(options["no-archive"]),
       receiptOut: options["receipt-out"],
+      archiveDir: options["archive-dir"],
     });
     process.stdout.write(`${JSON.stringify({ ok: true, ...result, registration, archive })}\n`);
     return;

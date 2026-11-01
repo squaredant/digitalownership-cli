@@ -80,9 +80,11 @@ After a completed registration, the CLI writes a receipt in:
 DigitalOwnershipArchive/.DigitalOwnershipRecords/<archive-file>.digitalownership.json
 ```
 
-With `--no-archive`, `--receipt-out <path>` selects the receipt location. Keep
-the receipt with the registered archive or source file. It is private metadata:
-it can include `accountEmail`.
+Use `--archive-dir <private-directory>` to select the directory for both the
+registered archive copy and its receipt. With `--no-archive`,
+`--receipt-out <path>` selects the receipt location instead. Keep the receipt
+with the registered archive or source file. It is private metadata: it can
+include `accountEmail`.
 
 For an exact-file JSON receipt, `digitalownership publication manifest` can
 copy the public evidence fields into a `digitalownership-publication-manifest-v1`
