@@ -46,18 +46,17 @@ Paste the clipboard into the device key secret below, then clear it. Base64 pack
 | `DIGITALOWNERSHIP_PIPELINE_CREDENTIAL` | Credential from the DigitalOwnership account |
 | `DIGITALOWNERSHIP_DEVICE_KEY_BASE64` | Base64 value from the encrypted Delegated key file |
 | `DIGITALOWNERSHIP_DEVICE_PASSPHRASE` | Passphrase for that key file |
-| `DIGITALOWNERSHIP_SOURCE_READ_TOKEN` | Fine-grained token with **Contents: Read-only** access to the private CLI source repository used by the staging template |
 
 | Environment variable | Value |
 | --- | --- |
-| `DIGITALOWNERSHIP_CLI_REF` | Full 40-character commit SHA of the reviewed CLI source in the template’s checkout repository. That commit must include `create-time-capsule`. |
+| `DIGITALOWNERSHIP_CLI_REF` | Full 40-character commit SHA from the public `squaredant/digitalownership-cli` repository. Use a reviewed commit that includes `create-time-capsule`. |
 | `DIGITALOWNERSHIP_PIPELINE_API_URL` | `https://stagingdigitalownership.squaredant.com/api/credit/api/v1` for staging |
 | `DIGITALOWNERSHIP_V2_CHAIN_ID` | `chainId` returned by preflight |
 | `DIGITALOWNERSHIP_V2_ACCOUNT_KEY_DIRECTORY_ADDRESS` | `directoryAddress` returned by preflight |
 | `DIGITALOWNERSHIP_V2_REGISTRY_ADDRESS` | `registryAddress` returned by preflight |
 | `DIGITALOWNERSHIP_V2_RPC_URL` | RPC endpoint for that chain |
 
-The supplied template checks out the CLI from the staging source repository. Access to that repository is required for the template as shipped. The device passphrase and credentials belong in Secrets. Keep the Approval key out of GitHub. See [CI setup and troubleshooting](troubleshooting.md) for bulk configuration and checkout errors.
+The template checks out the public CLI repository. Keep the device passphrase and credentials in Secrets and retain the Approval key outside GitHub. See [CI setup and troubleshooting](troubleshooting.md) for bulk configuration and checkout errors.
 
 ## 3. Copy the template and publish
 

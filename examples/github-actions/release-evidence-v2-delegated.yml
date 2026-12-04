@@ -25,13 +25,16 @@ jobs:
           node-version: 22
 
       - name: Create a source archive from the release tag
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           mkdir -p evidence
+          label="${RELEASE_TAG//[^a-zA-Z0-9._-]/_}"
           git archive --format=zip \
-            --output="evidence/release-source-${{ github.event.release.tag_name }}.zip" \
-            "${{ github.event.release.tag_name }}"
-          echo "ARCHIVE_PATH=evidence/release-source-${{ github.event.release.tag_name }}.zip" >> "$GITHUB_ENV"
-          echo "RECEIPT_PATH=evidence/release-source-${{ github.event.release.tag_name }}.digitalownership.json" >> "$GITHUB_ENV"
+            --output="evidence/release-source-$label.zip" HEAD
+          echo "ARCHIVE_PATH=evidence/release-source-$label.zip" >> "$GITHUB_ENV"
+          echo "RECEIPT_PATH=evidence/release-source-$label.digitalownership.json" >> "$GITHUB_ENV"
+          echo "RELEASE_LABEL=$label" >> "$GITHUB_ENV"
           echo "DEVICE_FILE=$RUNNER_TEMP/digitalownership-delegated-device.json" >> "$GITHUB_ENV"
 
       - name: Check the CLI commit pin
@@ -46,18 +49,16 @@ jobs:
       - name: Check out pinned DigitalOwnership CLI source
         uses: actions/checkout@v4
         with:
-          # The CLI currently lives in this monorepo's digitalownership-cli directory.
-          # Replace this full commit only after reviewing and releasing a newer CLI.
-          repository: mmrmas/DigitalOwnership
+          repository: squaredant/digitalownership-cli
           ref: ${{ vars.DIGITALOWNERSHIP_CLI_REF }}
-          token: ${{ secrets.DIGITALOWNERSHIP_SOURCE_READ_TOKEN }}
+          persist-credentials: false
           path: digitalownership-source
 
       - name: Install pinned DigitalOwnership CLI
         run: |
-          npm ci --prefix digitalownership-source/digitalownership-cli
-          echo "DIGITALOWNERSHIP_CLI=$GITHUB_WORKSPACE/digitalownership-source/digitalownership-cli/bin/digitalownership.js" >> "$GITHUB_ENV"
-          node "$GITHUB_WORKSPACE/digitalownership-source/digitalownership-cli/bin/digitalownership.js" --help
+          npm ci --prefix digitalownership-source
+          echo "DIGITALOWNERSHIP_CLI=$GITHUB_WORKSPACE/digitalownership-source/bin/digitalownership.js" >> "$GITHUB_ENV"
+          node "$GITHUB_WORKSPACE/digitalownership-source/bin/digitalownership.js" --help
 
       - name: Restore the encrypted Delegated device key
         env:
@@ -79,6 +80,7 @@ jobs:
           DIGITALOWNERSHIP_PIPELINE_API_URL: ${{ vars.DIGITALOWNERSHIP_PIPELINE_API_URL }}
         run: |
           token="$(node "$DIGITALOWNERSHIP_CLI" token | jq -er '.accessToken')"
+          echo "::add-mask::$token"
           echo "DIGITALOWNERSHIP_PIPELINE_TOKEN=$token" >> "$GITHUB_ENV"
 
       - name: Register the release source archive with the Delegated device
@@ -108,7 +110,7 @@ jobs:
       - name: Retain the time capsule
         uses: actions/upload-artifact@v4
         with:
-          name: digitalownership-release-evidence-${{ github.event.release.tag_name }}
+          name: digitalownership-release-evidence-${{ env.RELEASE_LABEL }}
           path: evidence/release.time-capsule.zip
           if-no-files-found: error
           retention-days: 90

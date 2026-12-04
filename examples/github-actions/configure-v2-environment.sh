@@ -25,8 +25,7 @@ Optional public V2 configuration:
   --verify-url URL              Public DigitalOwnership verifier URL.
 
 The script asks privately for DIGITALOWNERSHIP_PIPELINE_CREDENTIAL and
-DIGITALOWNERSHIP_DEVICE_PASSPHRASE. It optionally asks for the read-only
-DigitalOwnership CLI source token used by the checked-in workflow template.
+DIGITALOWNERSHIP_DEVICE_PASSPHRASE.
 EOF
 }
 
@@ -84,8 +83,6 @@ read -r -s -p 'DigitalOwnership pipeline credential (do_pi_...): ' pipeline_cred
 printf '\n'
 read -r -s -p 'Delegated device-file passphrase: ' device_passphrase
 printf '\n'
-read -r -s -p 'Optional read-only CLI-source token (press Enter to skip): ' source_read_token
-printf '\n'
 
 if [ -z "$pipeline_credential" ] || [ -z "$device_passphrase" ]; then
   printf 'Pipeline credential and device-file passphrase are required.\n' >&2
@@ -105,9 +102,6 @@ set_variable() {
 set_secret DIGITALOWNERSHIP_PIPELINE_CREDENTIAL "$pipeline_credential"
 set_secret DIGITALOWNERSHIP_DEVICE_KEY_BASE64 "$device_key_base64"
 set_secret DIGITALOWNERSHIP_DEVICE_PASSPHRASE "$device_passphrase"
-if [ -n "$source_read_token" ]; then
-  set_secret DIGITALOWNERSHIP_SOURCE_READ_TOKEN "$source_read_token"
-fi
 
 set_variable DIGITALOWNERSHIP_PIPELINE_API_URL "$api_url"
 set_variable DIGITALOWNERSHIP_V2_CHAIN_ID "$chain_id"
