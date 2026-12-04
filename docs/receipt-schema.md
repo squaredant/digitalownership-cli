@@ -167,9 +167,6 @@ plaintext account email on-chain.
 
 ## Registration And Approval Responses
 
-`digitalownership register` first returns a `response` object containing an
-immediate queued registration or browser-approval request. With `--wait`, the
-final output also contains `registration` and `archive`. The
-[pipeline API reference](pipeline-api.md) defines those job objects. For
-durable evidence, retain the local receipt rather than relying only on
-transient command output.
+Follow the [registration guide](registration.md) to request approval, check
+completion, and retain the receipt. The receipt is the durable record for
+later verification.
