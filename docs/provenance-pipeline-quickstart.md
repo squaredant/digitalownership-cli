@@ -16,7 +16,7 @@ flowchart LR
 
 ## 1. Set up a registration device
 
-Follow [CLI setup](../README.md#1-install-and-connect) and [authorize a registration device](../README.md#2-authorize-a-registration-device). This walkthrough uses a **Delegated** key and assumes `DEVICE_FILE` points to it. For a **Pipeline** key, use the [reviewed registration steps](../README.md#reviewed-registration) for each file in the same order.
+Follow [CLI setup](../README.md#1-install-and-connect) and [authorize a registration device](../README.md#2-authorize-a-registration-device). This walkthrough uses a **Delegated** key and assumes `DEVICE_FILE` points to it. For a **Pipeline** key, use the [reviewed registration steps](registration.md#reviewed-registration-in-the-browser) for each file in the same order.
 
 ## 2. Create and fill the project
 
@@ -85,6 +85,6 @@ digitalownership v2 register evidence/run.attestation.json --account --approval 
 
 ## 5. Verify and retain
 
-Keep the project files with the manifests and receipts. Local provenance verification checks the declared file relationships and fingerprints. Verify each registered file against the registry with `digitalownership verify <file> --email <registration-email>`. Keep the receipt or create a [time capsule](cli-manual.md#package-a-completed-registration) to preserve the exact verification inputs.
+Keep the project files with the manifests and receipts. Local provenance verification checks the declared file relationships and fingerprints. Verify each registered file against the registry with `digitalownership verify <file> --email <registration-email>`. Keep the receipt or create a [time capsule](registration.md#retain-evidence) to preserve the exact verification inputs.
 
 See the [provenance manual](model-provenance.md) for templates, multiple source files, sample scaffolding, and schema details.

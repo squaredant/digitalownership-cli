@@ -73,7 +73,7 @@ confirmed the derived registry key on-chain.
 | `deviceLifecycleApprovalDeviceAddress` | Optional public Approval device that added the registration-signing device to the account-key directory. This is device-lifecycle authorization, not a second per-file signature. It is unavailable for an initial/bootstrap or recovery key and when its `KeyAdded` event is outside the configured lookup range. |
 | `deviceLifecycleTransactionHash` | Transaction containing the lifecycle event when it was found. |
 | `deviceLifecycleBlockNumber` | Block containing the lifecycle event when it was found. |
-| `deviceLifecycleStatus` | Public key-lifecycle origin or lookup outcome. See [V2 Device Signing: status values](v2-device-signing.md#devicelifecyclestatus-values) for the complete controlled vocabulary and audit meaning. |
+| `deviceLifecycleStatus` | Public key-lifecycle origin or lookup outcome. See [protocol reference](protocol-reference.md#devicelifecyclestatus-values) for the complete controlled vocabulary and audit meaning. |
 | `deviceLifecycleReason` | Present when historical lifecycle enrichment could not be completed. It does not invalidate the file registration. |
 | `authorizationDeviceAuthorizedAtRegistration` | Whether the Pipeline/Delegated device had the required role at the recorded time. |
 | `approvalDeviceAuthorizedAtRegistration` | Whether the Approval device had the Approval role at the recorded time. |
