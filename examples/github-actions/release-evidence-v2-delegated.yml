@@ -1,0 +1,115 @@
+name: DigitalOwnership V2 staging release evidence
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  register-release-source:
+    runs-on: ubuntu-latest
+    environment: digitalownership-staging
+
+    steps:
+      - name: Check out the published release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          fetch-depth: 0
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Create a source archive from the release tag
+        run: |
+          mkdir -p evidence
+          git archive --format=zip \
+            --output="evidence/release-source-${{ github.event.release.tag_name }}.zip" \
+            "${{ github.event.release.tag_name }}"
+          echo "ARCHIVE_PATH=evidence/release-source-${{ github.event.release.tag_name }}.zip" >> "$GITHUB_ENV"
+          echo "RECEIPT_PATH=evidence/release-source-${{ github.event.release.tag_name }}.digitalownership.json" >> "$GITHUB_ENV"
+          echo "DEVICE_FILE=$RUNNER_TEMP/digitalownership-delegated-device.json" >> "$GITHUB_ENV"
+
+      - name: Check the CLI commit pin
+        env:
+          DIGITALOWNERSHIP_CLI_REF: ${{ vars.DIGITALOWNERSHIP_CLI_REF }}
+        run: |
+          if [[ ! "$DIGITALOWNERSHIP_CLI_REF" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "::error::Set DIGITALOWNERSHIP_CLI_REF to a full commit SHA containing create-time-capsule."
+            exit 1
+          fi
+
+      - name: Check out pinned DigitalOwnership CLI source
+        uses: actions/checkout@v4
+        with:
+          # The CLI currently lives in this monorepo's digitalownership-cli directory.
+          # Replace this full commit only after reviewing and releasing a newer CLI.
+          repository: mmrmas/DigitalOwnership
+          ref: ${{ vars.DIGITALOWNERSHIP_CLI_REF }}
+          token: ${{ secrets.DIGITALOWNERSHIP_SOURCE_READ_TOKEN }}
+          path: digitalownership-source
+
+      - name: Install pinned DigitalOwnership CLI
+        run: |
+          npm ci --prefix digitalownership-source/digitalownership-cli
+          echo "DIGITALOWNERSHIP_CLI=$GITHUB_WORKSPACE/digitalownership-source/digitalownership-cli/bin/digitalownership.js" >> "$GITHUB_ENV"
+          node "$GITHUB_WORKSPACE/digitalownership-source/digitalownership-cli/bin/digitalownership.js" --help
+
+      - name: Restore the encrypted Delegated device key
+        env:
+          DIGITALOWNERSHIP_DEVICE_KEY_BASE64: ${{ secrets.DIGITALOWNERSHIP_DEVICE_KEY_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$DIGITALOWNERSHIP_DEVICE_KEY_BASE64" | node -e '
+            let input = "";
+            process.stdin.on("data", (chunk) => input += chunk);
+            process.stdin.on("end", () => require("node:fs").writeFileSync(
+              process.argv[1], Buffer.from(input, "base64"), { flag: "wx", mode: 0o600 },
+            ));
+          ' "$DEVICE_FILE"
+          chmod 600 "$DEVICE_FILE"
+
+      - name: Create a short-lived pipeline token
+        env:
+          DIGITALOWNERSHIP_PIPELINE_CREDENTIAL: ${{ secrets.DIGITALOWNERSHIP_PIPELINE_CREDENTIAL }}
+          DIGITALOWNERSHIP_PIPELINE_API_URL: ${{ vars.DIGITALOWNERSHIP_PIPELINE_API_URL }}
+        run: |
+          token="$(node "$DIGITALOWNERSHIP_CLI" token | jq -er '.accessToken')"
+          echo "DIGITALOWNERSHIP_PIPELINE_TOKEN=$token" >> "$GITHUB_ENV"
+
+      - name: Register the release source archive with the Delegated device
+        env:
+          DIGITALOWNERSHIP_PIPELINE_TOKEN: ${{ env.DIGITALOWNERSHIP_PIPELINE_TOKEN }}
+          DIGITALOWNERSHIP_PIPELINE_API_URL: ${{ vars.DIGITALOWNERSHIP_PIPELINE_API_URL }}
+          DIGITALOWNERSHIP_DEVICE_PASSPHRASE: ${{ secrets.DIGITALOWNERSHIP_DEVICE_PASSPHRASE }}
+          DIGITALOWNERSHIP_V2_CHAIN_ID: ${{ vars.DIGITALOWNERSHIP_V2_CHAIN_ID }}
+          DIGITALOWNERSHIP_V2_ACCOUNT_KEY_DIRECTORY_ADDRESS: ${{ vars.DIGITALOWNERSHIP_V2_ACCOUNT_KEY_DIRECTORY_ADDRESS }}
+          DIGITALOWNERSHIP_V2_REGISTRY_ADDRESS: ${{ vars.DIGITALOWNERSHIP_V2_REGISTRY_ADDRESS }}
+          DIGITALOWNERSHIP_V2_RPC_URL: ${{ vars.DIGITALOWNERSHIP_V2_RPC_URL }}
+        run: |
+          node "$DIGITALOWNERSHIP_CLI" v2 register "$ARCHIVE_PATH" --account \
+            --approval none --wait \
+            --device-file "$DEVICE_FILE" \
+            --no-archive --receipt-out "$RECEIPT_PATH" \
+            --result-out evidence/registration-result.json
+
+      - name: Create the DigitalOwnership time capsule
+        env:
+          DIGITALOWNERSHIP_V2_ACCOUNT_KEY_DIRECTORY_ADDRESS: ${{ vars.DIGITALOWNERSHIP_V2_ACCOUNT_KEY_DIRECTORY_ADDRESS }}
+          DIGITALOWNERSHIP_V2_RPC_URL: ${{ vars.DIGITALOWNERSHIP_V2_RPC_URL }}
+        run: |
+          node "$DIGITALOWNERSHIP_CLI" v2 create-time-capsule "$ARCHIVE_PATH" \
+            --receipt "$RECEIPT_PATH" --out evidence/release.time-capsule.zip
+
+      - name: Retain the time capsule
+        uses: actions/upload-artifact@v4
+        with:
+          name: digitalownership-release-evidence-${{ github.event.release.tag_name }}
+          path: evidence/release.time-capsule.zip
+          if-no-files-found: error
+          retention-days: 90
+

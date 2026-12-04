@@ -1,0 +1,40 @@
+{
+  "schema": "digitalownership-run-lineage-template-v1",
+  "kind": "training-run",
+  "lineageId": "synthetic-training-v1",
+  "declaredAt": "2026-10-21T12:00:00Z",
+  "purpose": "Synthetic local fixture for testing provenance-manifest links.",
+  "artifacts": {
+    "trainingCode": {
+      "role": "source",
+      "path": "artifacts/train.py",
+      "registryKey": null
+    },
+    "trainingData": {
+      "role": "dataset-manifest",
+      "path": "evidence/training-data-v1.dataset-manifest.json",
+      "registryKey": null
+    },
+    "configuration": {
+      "role": "configuration",
+      "path": "artifacts/training-config.json",
+      "registryKey": null
+    },
+    "environment": {
+      "role": "environment",
+      "path": "artifacts/requirements.lock",
+      "registryKey": null
+    }
+  },
+  "run": {
+    "command": "python artifacts/train.py --config artifacts/training-config.json",
+    "sourceRevision": "example-only-no-repository-commit",
+    "randomSeed": 42691,
+    "parameters": {}
+  },
+  "declaredOutput": {
+    "role": "model",
+    "path": "artifacts/model-v1.json",
+    "format": "json"
+  }
+}

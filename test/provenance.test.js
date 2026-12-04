@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import {
   createDatasetManifest,
+  createLineageTemplate,
   createRunAttestation,
   prepareLineage,
   verifyRunAttestation,
@@ -27,7 +28,7 @@ function receiptFor(fingerprint, registryKey) {
   };
 }
 
-test("provenance chain verifies declared artifacts and rejects later dataset changes", async () => {
+test("provenance chain verifies a closed dataset inventory and rejects later changes", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "digitalownership-provenance-"));
   await Promise.all([
     mkdir(path.join(root, "src")),
@@ -48,21 +49,22 @@ test("provenance chain verifies declared artifacts and rejects later dataset cha
   await writeFile(path.join(root, "evidence", "dataset.json"), `${JSON.stringify(dataset, null, 2)}\n`);
 
   const template = {
-    schema: "digitalownership-model-lineage-template-v1",
+    schema: "digitalownership-run-lineage-template-v1",
     kind: "training-run",
     lineageId: "training-v1",
     declaredAt: "2026-10-21T12:00:00.000Z",
     purpose: "Test only.",
     artifacts: {
-      trainingCode: { path: "src/train.py", registered: false },
-      trainingData: { path: "evidence/dataset.json", registered: false },
-      configuration: { path: "config/training.json", registered: false },
-      environment: { path: "environment/requirements.lock", registered: false },
+      trainingCode: { role: "source", path: "src/train.py", registryKey: null },
+      trainingData: { role: "dataset_manifest", path: "evidence/dataset.json", registryKey: null },
+      configuration: { role: "configuration", path: "config/training.json", registryKey: null },
+      environment: { role: "environment", path: "environment/requirements.lock", registryKey: null },
     },
-    run: { command: "python src/train.py", gitCommit: "test", randomSeed: 7 },
-    declaredOutput: { path: "out/model.json", format: "json" },
+    run: { command: "python src/train.py", sourceRevision: "test", randomSeed: 7 },
+    declaredOutput: { role: "model", path: "out/model.json", format: "json" },
   };
   const lineage = await prepareLineage(template, { baseDir: root });
+  assert.equal(lineage.artifacts.trainingData.role, "dataset-manifest");
   const lineagePath = path.join(root, "evidence", "lineage.json");
   await writeFile(lineagePath, `${JSON.stringify(lineage, null, 2)}\n`);
   const lineageHash = sha512(await readFile(lineagePath));
@@ -85,19 +87,52 @@ test("provenance chain verifies declared artifacts and rejects later dataset cha
     baseDir: root,
     createdAt: "2026-10-21T15:00:00.000Z",
     lineageReceiptPath: "evidence/lineage.receipt.json",
-    modelReceiptPath: "evidence/model.receipt.json",
+    outputReceiptPath: "evidence/model.receipt.json",
   });
 
   const verified = await verifyRunAttestation(attestation, "out/model.json", { baseDir: root });
   assert.equal(verified.verified, true);
   assert.equal(verified.embeddedLineage.matches, true);
   assert.equal(attestation.lineage.registryKey, `0x${"a".repeat(64)}`);
-  assert.equal(attestation.model.registryKey, `0x${"b".repeat(64)}`);
+  assert.equal(attestation.output.registryKey, `0x${"b".repeat(64)}`);
   assert.equal(verified.artifacts.trainingData.dataset.files[0].relativePath, "data/training.csv");
+
+  await writeFile(path.join(root, "data", "undeclared.csv"), "feature,label\n0.5,1\n");
+  await assert.rejects(
+    () => verifyRunAttestation(attestation, "out/model.json", { baseDir: root }),
+    /Dataset contains an undeclared file: data\/undeclared\.csv/,
+  );
+  await unlink(path.join(root, "data", "undeclared.csv"));
 
   await writeFile(path.join(root, "data", "training.csv"), "feature,label\n0.9,1\n");
   await assert.rejects(
     () => verifyRunAttestation(attestation, "out/model.json", { baseDir: root }),
     /Dataset hash mismatch: data\/training\.csv/,
   );
+});
+
+test("software-run profile creates and verifies a generic output attestation", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "digitalownership-software-run-"));
+  await Promise.all(["src", "data", "config", "environment", "evidence", "out"].map((directory) => mkdir(path.join(root, directory))));
+  await Promise.all([
+    writeFile(path.join(root, "src", "main.js"), "console.log('run')\n"),
+    writeFile(path.join(root, "data", "input.json"), '{"input":true}\n'),
+    writeFile(path.join(root, "config", "run.json"), '{"mode":"test"}\n'),
+    writeFile(path.join(root, "environment", "requirements.lock"), "node==22\n"),
+  ]);
+  const manifest = await createDatasetManifest(path.join(root, "data"), { datasetId: "inputs-v1", baseDir: root });
+  await writeFile(path.join(root, "evidence", "input-data-v1.dataset-manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  const template = createLineageTemplate({ kind: "software-run", createdAt: "2026-11-23T12:00:00.000Z" });
+  const lineage = await prepareLineage(template, { baseDir: root });
+  assert.equal(lineage.kind, "software-run");
+  assert.equal(lineage.artifacts.inputs.role, "dataset-manifest");
+  assert.equal(lineage.declaredOutput.role, "software-output");
+  await writeFile(path.join(root, "evidence", "software-run-v1.lineage.json"), `${JSON.stringify(lineage, null, 2)}\n`);
+  await writeFile(path.join(root, "out", "output.json"), '{"result":"ok"}\n');
+  const attestation = await createRunAttestation("evidence/software-run-v1.lineage.json", "out/output.json", { baseDir: root });
+  assert.equal(attestation.schema, "digitalownership-run-attestation-v1");
+  assert.equal(attestation.output.path, "out/output.json");
+  const verified = await verifyRunAttestation(attestation, "out/output.json", { baseDir: root });
+  assert.equal(verified.verified, true);
+  assert.equal(verified.output.path, "out/output.json");
 });

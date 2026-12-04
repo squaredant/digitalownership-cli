@@ -1,23 +1,22 @@
 {
-  "schema": "digitalownership-model-run-attestation-v1",
+  "schema": "digitalownership-run-attestation-v1",
   "attestationId": "synthetic-training-v1-run-001",
   "createdAt": "2026-10-21T15:32:09Z",
   "lineage": {
     "path": "evidence/training-v1.lineage.json",
     "hashAlgorithm": "SHA-512",
     "hashScope": "digitalownership-exact-file-v1",
-    "sha512": "25df58271a4cdfe075fa80d5bf1fc7d657e30ae158613df669b8f68a9b4f321dc1b54b6920862cdfba514ddc4f009195365c713e8e10ad4730bac7668adfb05b"
+    "sha512": "ea57593af891c8e69093b1a59d28e96aa68bd658dd7f87e0b7b0b71113b92941d9c7829de1a85ced227dffaeed0e3bd56afc4edf0315bb92187a1349fc245a85"
   },
-  "model": {
+  "output": {
     "path": "artifacts/model-v1.json",
     "hashAlgorithm": "SHA-512",
     "hashScope": "digitalownership-exact-file-v1",
-    "sha512": "839766ff7254ef6a89962e627a467fbab9780e0faa9a78e6491fff21eb32d0992b7464758f520c37f59d02c85aca301b494e1d32113691d48111a22936684fea",
-    "embeddedLineageSha512": "25df58271a4cdfe075fa80d5bf1fc7d657e30ae158613df669b8f68a9b4f321dc1b54b6920862cdfba514ddc4f009195365c713e8e10ad4730bac7668adfb05b"
+    "sha512": "81d3aad26f8793c8fb6bd34cba738911ce403ed25a375bc7aa625f64fe5810e68617034a083d926c80a7840a4da9d1df28369a26eba22f1156c1758999400d1f",
+    "embeddedLineageSha512": "ea57593af891c8e69093b1a59d28e96aa68bd658dd7f87e0b7b0b71113b92941d9c7829de1a85ced227dffaeed0e3bd56afc4edf0315bb92187a1349fc245a85"
   },
   "runner": {
-    "type": "local-example",
-    "commit": "example-only-no-repository-commit"
+    "type": "local-cli"
   },
-  "claim": "This attestation declares the listed relationship between the model and the recorded lineage."
+  "claim": "This attestation declares the listed relationship between the output artifact and the recorded lineage."
 }

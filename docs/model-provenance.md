@@ -1,354 +1,197 @@
-# Model Provenance Manifests
+# Run Provenance: Models, AI Pipelines, and Software Outputs
 
-This document specifies the DigitalOwnership workflow for creating an
-auditable evidence trail around a model build. The `digitalownership
-provenance` commands create and locally verify the JSON records. They do not
-register a file, spend credits, contact the API, or claim that a model was
-executed.
+Tamper-evident evidence for model development, AI pipelines, and important software-generated outputs. The `digitalownership provenance` commands create and verify local JSON evidence. Register selected evidence files separately with V2 when an independently checkable timestamp is required.
 
-The purpose is to record a clear, verifiable statement of the files and
-settings declared for a particular model run. It is suitable for selected
-high-value builds, releases, validation reports, and handovers. It is not a
-replacement for a quality-management system, source control, access controls,
-or model validation.
+This workflow proves relationships between retained files. It does **not** by itself prove that code ran, that declared inputs were consumed, or that an output is correct. Stronger execution claims require controlled CI, access controls, logs, and review procedures outside DigitalOwnership.
 
-## What This Establishes
+For the end-to-end account, device, registration, and retention sequence, start
+with the [Run Provenance Pipeline Quick Start](provenance-pipeline-quickstart.md).
 
-For each listed item, the workflow can establish that:
+## 1. Choose a profile and create the workspace
 
-1. a particular file had a particular SHA-512 fingerprint;
-2. when registered separately, the fingerprint existed no later than its
-   public-ledger timestamp;
-3. a versioned provenance declaration linked the stated inputs, configuration,
-   environment, and intended output; and
-4. a later run attestation linked the resulting model and declared evidence.
+| Profile | Use it for | Declared output role |
+| --- | --- | --- |
+| `training-run` | Model training or evaluation. | `model` |
+| `software-run` | Any controlled software execution producing an important file. | `software-output` |
 
-The resulting record is auditable because a reviewer can re-fingerprint the
-available files, inspect the immutable JSON documents, and independently check
-their registry keys.
+Start a new real project with one profile:
 
-It does **not**, by itself, prove that the code actually executed, that a
-listed dataset was truly consumed, that the data was lawful or correct, or that
-the model performs as claimed. A protected, signed CI or controlled execution
-environment is needed for a stronger execution claim.
-
-## Record Chain
-
-The chain deliberately avoids circular references:
-
-```text
-registered input artifacts
-  (training code, data manifest, configuration, environment lock file)
-                |
-                v
-registered lineage declaration
-  (the intended run and its declared inputs)
-                |
-                v
-model artifact
-  (may carry a lineage reference in safe metadata through a future adapter)
-                |
-                v
-registered run attestation
-  (links the completed model, lineage declaration, metrics, and runner facts)
+```bash
+digitalownership provenance project init /path/to/project --kind software-run
+cd /path/to/project
 ```
 
-The lineage declaration is made before the output model exists. The run
-attestation is made after it exists. A model must never include the key of an
-attestation that also fingerprints that same model.
+It creates `data/`, `src/`, `config/`, `environment/`, `out/`, and `evidence/` directories plus an editable template. A `training-run` profile writes `evidence/training.template.json`; `software-run` writes `evidence/software-run.template.json`.
 
-## Recommended Files
+Use the lower-level command only when the project already has its own layout:
 
-Keep private evidence separate from public source or release directories:
-
-```text
-project/
-  data/
-  src/train.py
-  config/training-v3.json
-  environment/requirements.lock
-  out/model-v3.onnx
-  evidence/
-    data-v3.dataset-manifest.json
-    training-v3.lineage.json
-    training-v3.run-attestation.json
-    receipts/                         # Git-ignored local CLI receipts
+```bash
+digitalownership provenance init --kind software-run --out ./evidence/software-run.template.json
 ```
 
-For a multi-file dataset, create a deterministic dataset manifest that lists
-each relative path and SHA-512 value. Register that dataset manifest instead
-of trying to treat an unstable directory as a single file. Do not include
-absolute paths, credentials, personal data, access tokens, or raw sensitive
-parameters in any provenance file.
+`digitalownership provenance scaffold <empty-directory>` is different: it copies a complete synthetic **training-run** sample for learning and acceptance tests. Its `evidence/training.template.json` shows the editable pre-run input; its dataset manifest, lineage, and attestation are completed example records. It is not a starting point for real evidence.
 
-## Provenance Template
+## 2. Understand the record chain
 
-`digitalownership provenance init --kind training-run` creates this pre-run
-template. Edit the identifiers, paths, purpose, and run settings. Paths are
-relative to `--base-dir`; do not add hashes manually. `prepare` fingerprints
-each selected artifact, writes the SHA-512 values and fingerprint rules, then
-creates the immutable lineage declaration.
-
-If an input has already been registered, set `registered` to `true` and copy
-its `registryKey` from the private registration receipt. Otherwise leave
-`registered` as `false` and omit `registryKey`.
-
-```json
-{
-  "schema": "digitalownership-model-lineage-template-v1",
-  "kind": "training-run",
-  "lineageId": "training-v3-2026-10-21",
-  "declaredAt": "2026-10-21T12:00:00Z",
-  "purpose": "Train candidate model v3 for internal validation.",
-  "account": {
-    "expectedAccountEmail": "ml-operations@example.org"
-  },
-  "artifacts": {
-    "trainingCode": {
-      "path": "src/train.py",
-      "registered": true,
-      "registryKey": "0x<32-byte registry key>"
-    },
-    "trainingData": {
-      "path": "evidence/data-v3.dataset-manifest.json",
-      "registered": true,
-      "registryKey": "0x<32-byte registry key>"
-    },
-    "configuration": {
-      "path": "config/training-v3.json",
-      "registered": false
-    },
-    "environment": {
-      "path": "environment/requirements.lock",
-      "registered": true,
-      "registryKey": "0x<32-byte registry key>",
-      "containerImageDigest": "sha256:<OCI image digest, if used>"
-    }
-  },
-  "run": {
-    "command": "python -m pipeline.train --config config/training-v3.json",
-    "gitCommit": "<full Git commit ID>",
-    "randomSeed": 42691,
-    "parameters": {
-      "epochs": 50,
-      "learningRate": 0.001
-    }
-  },
-  "declaredOutput": {
-    "path": "out/model-v3.onnx",
-    "format": "onnx"
-  }
-}
+```mermaid
+flowchart TD
+    A[Add declared source, inputs, configuration, and environment] --> B[Create closed dataset manifest]
+    B --> C[Prepare lineage declaration]
+    C --> D[Register lineage before the run]
+    D --> E[Run the software]
+    E --> F[Register the exact output]
+    F --> G[Create and register run attestation]
+    G --> H[Verify retained files and on-chain receipts]
 ```
 
-`expectedAccountEmail` is private operational metadata. It helps a pipeline
-detect a credential from the wrong account. It must remain in private evidence
-and must not be embedded in a distributable model or public attestation. The
-current CLI preserves this field in the lineage declaration but does not query
-an account or validate the email during `prepare`.
+The lineage declaration exists before the output. The run attestation exists after it hashes the output. The output must not contain the attestation key: adding that later would change the output, requiring a new attestation, which would change the output again. A JSON output may instead contain the already-existing lineage SHA-512.
 
-## Dataset Manifest Template
+## 3. Build the closed input inventory
 
-The dataset manifest describes the exact collection used by the run. Sort
-`files` by the UTF-8 byte order of `relativePath`; use forward slashes; do not
-include file modification times or machine-specific paths. The CLI generates
-this list. Each listed path is relative to `--base-dir`, not the dataset
-directory.
+Put every input that must be treated as a closed collection under `data/`, then create its dataset manifest:
 
-```json
-{
-  "schema": "digitalownership-dataset-manifest-v1",
-  "datasetId": "training-data-v3",
-  "files": [
-    {
-      "relativePath": "data/cohort-a/features.parquet",
-      "sha512": "<128 lowercase hexadecimal characters>",
-      "bytes": 12345678
-    },
-    {
-      "relativePath": "data/cohort-a/labels.parquet",
-      "sha512": "<128 lowercase hexadecimal characters>",
-      "bytes": 123456
-    }
-  ]
-}
-```
-
-Only use a file list when revealing file names and sizes is acceptable. For
-sensitive datasets, retain a private dataset manifest and register it through
-an account-approved workflow; disclose it only to an authorised reviewer.
-
-## Run Attestation
-
-Create this only after the model and optional evaluation report are complete.
-`digitalownership provenance attest` generates this file. Give it the private
-receipts from the lineage and model registrations; it validates that each
-receipt matches the named local file and copies the `registryKey`. The CLI does
-not edit model metadata;
-`embeddedLineageSha512` appears only when a JSON model already contains a
-matching `digitalownershipProvenance.lineageSha512` value.
-
-In plain language, to **attest** is to make a formal statement. Here the
-statement is: *this exact model is declared to relate to this exact lineage
-declaration and its recorded inputs.* The generated JSON is that statement.
-
-`provenance attest` does the following locally:
-
-1. rechecks the lineage declaration and each declared input file;
-2. fingerprints the final model and optional metrics report;
-3. validates any supplied registration receipts and copies their registry
-   keys; and
-4. writes one run-attestation JSON file linking those records.
-
-It does not train a model, submit a blockchain transaction, or independently
-prove that the declared code actually executed. Register the resulting
-attestation separately when it should become timestamped evidence.
-
-```json
-{
-  "schema": "digitalownership-model-run-attestation-v1",
-  "attestationId": "training-v3-run-001",
-  "createdAt": "2026-10-21T15:32:09Z",
-  "lineage": {
-    "path": "evidence/training-v3.lineage.json",
-    "sha512": "<SHA-512 of training-v3.lineage.json>",
-    "hashAlgorithm": "SHA-512",
-    "hashScope": "digitalownership-exact-file-v1",
-    "registryKey": "0x<registered lineage declaration key>"
-  },
-  "model": {
-    "path": "out/model-v3.onnx",
-    "sha512": "<SHA-512 of final model bytes>",
-    "hashAlgorithm": "SHA-512",
-    "hashScope": "digitalownership-exact-file-v1",
-    "registryKey": "0x<registered model key>",
-    "embeddedLineageSha512": "<same SHA-512 as lineage.sha512, if present>"
-  },
-  "evaluation": {
-    "path": "out/validation-v3.json",
-    "sha512": "<SHA-512 of evaluation report>",
-    "hashAlgorithm": "SHA-512",
-    "hashScope": "digitalownership-exact-file-v1",
-    "registryKey": "0x<optional registered evaluation-report key>"
-  },
-  "runner": { "type": "local-cli" },
-  "claim": "This attestation declares the listed relationship between the model and the recorded lineage."
-}
-```
-
-Do not describe an unsigned manifest as proof of code execution. A future
-signed CI or controlled-environment attestation can support a stronger claim.
-
-## CLI Workflow
-
-Use a project root as `--base-dir`. Every path written to a provenance record
-is relative to that directory, which keeps the evidence portable between
-machines. Start by creating a template and a deterministic dataset manifest:
-
-```sh
-# 1. Create and fill a template. Do not put secrets, personal data, or
-# absolute paths in it.
-digitalownership provenance init --kind training-run \
-  --out ./evidence/training-v3.template.json
-
-# 2. Create deterministic file-list evidence for the selected training data.
+```bash
 digitalownership provenance dataset-manifest ./data \
-  --base-dir . --dataset-id training-data-v3 \
-  --out ./evidence/data-v3.dataset-manifest.json
-
-# 3. Register selected input files and preserve their private receipts.
-digitalownership register ./src/train.py --account --approval required --wait \
-  --no-archive --receipt-out ./evidence/receipts/train.digitalownership.json
-
-digitalownership register ./evidence/data-v3.dataset-manifest.json \
-  --account --approval required --wait \
-  --no-archive --receipt-out ./evidence/receipts/data-v3.digitalownership.json
-
-# Copy the resulting registry keys into the relevant artifacts in the template
-# only when those parent artifacts have been registered. Otherwise leave
-# registered as false.
-
-# 4. Fill and prepare the declaration, then register it before the run.
-digitalownership provenance prepare \
-  --template ./evidence/training-v3.template.json \
-  --base-dir . --out ./evidence/training-v3.lineage.json
-
-digitalownership register ./evidence/training-v3.lineage.json --account \
-  --approval required --wait \
-  --no-archive --receipt-out ./evidence/receipts/training-v3-lineage.digitalownership.json
-
-# 5. Run training. A format adapter may embed the lineage key in supported
-# model metadata; otherwise retain the registered sidecar manifest.
-python -m pipeline.train --config config/training-v3.json
-
-# 6. Register the model, then create and register the completed run
-# attestation. The receipt options validate and copy each registry key.
-digitalownership register ./out/model-v3.onnx --account --approval required --wait \
-  --no-archive --receipt-out ./evidence/receipts/model-v3.digitalownership.json
-
-digitalownership provenance attest \
-  --lineage ./evidence/training-v3.lineage.json \
-  --model ./out/model-v3.onnx --metrics ./out/validation-v3.json --base-dir . \
-  --lineage-receipt ./evidence/receipts/training-v3-lineage.digitalownership.json \
-  --model-receipt ./evidence/receipts/model-v3.digitalownership.json \
-  --out ./evidence/training-v3.run-attestation.json
-
-digitalownership register ./evidence/training-v3.run-attestation.json \
-  --account --approval required --wait \
-  --no-archive --receipt-out ./evidence/receipts/training-v3-attestation.digitalownership.json
-
-# 7. Recheck all local hashes later, without network access.
-digitalownership provenance verify --base-dir . \
-  --model ./out/model-v3.onnx \
-  --attestation ./evidence/training-v3.run-attestation.json
-
-# 8. Confirm that the completed attestation itself is registered on-chain.
-# Use the account email that made the registration.
-digitalownership verify ./evidence/training-v3.run-attestation.json \
-  --email ml-operations@example.org
+  --base-dir . --dataset-id input-data-v1 \
+  --out evidence/input-data-v1.dataset-manifest.json
 ```
 
-For an unattended, authorised pipeline, substitute `--approval none` only
-where that automation has been approved. Browser approval is more appropriate
-for release or handover decisions.
+The command creates `digitalownership-dataset-manifest-v1`: a sorted list of each relative path, byte count, and SHA-512 below `data/`. Later verification walks that directory again. Added, removed, or altered files fail verification. The manifest itself is a normal JSON file and can be verified through the lineage declaration that names it with `role: "dataset-manifest"`.
 
-## Verification Review
+This only covers the declared `data/` root. A source file is covered only when it is declared as an artifact in the lineage template. A separate helper or generated file does not become evidence merely because it happens to live in `src/`.
 
-An auditor or recipient should:
+## 4. Declare and register the planned run
 
-1. obtain the model, the lineage declaration, run attestation, and the stated
-   input/evaluation artifacts where disclosure is permitted;
-2. re-fingerprint each available file using its declared hash scope;
-3. verify each registered artifact with `digitalownership verify`, using the
-   registration email for account-based registrations; and
-4. inspect that the hashes and registry keys in the lineage declaration and
-   attestation agree with the re-fingerprinted files and public registrations.
+Edit the generated template before the run. It has four common artifact roles:
 
-For example, `digitalownership verify training-v3.run-attestation.json`
-confirms the public-ledger registration of the attestation file. It does not
-replace `digitalownership provenance verify`, which checks the local links
-between that attestation, the model, lineage declaration, dataset manifest,
-and other declared artifacts.
+- `source` — the exact entrypoint or other declared source artifact;
+- `dataset-manifest` — the closed `data/` inventory created above;
+- `configuration` and `environment` — the fixed run settings and dependency declaration.
 
-If a distributed model format safely supports immutable metadata, the reviewer
-can additionally compare its embedded lineage key with the lineage declaration
-key. The metadata is useful redundancy, not a substitute for the separately
-stored manifest and attestation.
+`artifacts` is an open map: declare as many files as the run needs, each under
+a distinct descriptive name. Roles describe their purpose; they do not limit
+how many entries may use that role. For example:
 
-## Implementation Boundary
+```json
+"artifacts": {
+  "entrypoint": { "role": "source", "path": "src/main.js", "registryKey": null },
+  "normalizer": { "role": "source", "path": "src/normalize.js", "registryKey": null },
+  "lockfile": { "role": "environment", "path": "environment/requirements.lock", "registryKey": null },
+  "container": { "role": "environment", "path": "environment/Containerfile", "registryKey": null },
+  "methodNotes": { "role": "documentation", "path": "docs/method.md", "registryKey": null }
+}
+```
 
-The current workflow uses exact-file JSON sidecars and no automatic mutation
-of model files. This works for every model format and avoids unsafe handling of
-serialized model formats such as Python pickle-based `.pt` or `.pth` files.
+`provenance init` creates the initial template; it does not limit the number
+of artifacts you declare. Each listed file is fingerprinted by `prepare` and
+checked again by `attest` and later by `verify`. Files in `src/`, `docs/`, or
+any other directory are not covered merely because they exist there: declare
+every file that matters to the run.
 
-Later format-specific adapters may safely embed a lineage key in ONNX metadata
-or SafeTensors metadata. They must preserve the exact model bytes that are
-ultimately registered and must have fixture-based tests that prove they do not
-corrupt the model.
+Set the real paths, `purpose`, `run.command`, `run.sourceRevision`, parameters, and `declaredOutput`. `account.expectedAccountEmail`, if used, is private local metadata; the CLI normalizes it to lowercase but does not send it on-chain. A V2 `registryKey` is independently searchable, but it identifies the account only through its on-chain `emailClaimHash`, never through a public email address. A verifier can hash the expected email locally and compare that claim hash with the registry record.
 
-The next security increment is a signed execution attestation from a protected
-CI identity or controlled runner. It should record the repository, commit,
-workflow, CI run ID, container digest, and a signature verifiable without
-DigitalOwnership. That makes a stronger statement about where the declared
-relationship was asserted, but still does not validate the scientific quality
-or real-world provenance of the input data.
+Every declared artifact includes `registryKey`. Set it to `null` when the
+artifact is covered only by the lineage declaration; replace it with its
+32-byte V2 registry key only when that exact file was separately registered.
+
+Prepare the lineage JSON, which fingerprints every declared artifact locally:
+
+```bash
+digitalownership provenance prepare \
+  --template evidence/software-run.template.json \
+  --base-dir . --out evidence/software-run-v1.lineage.json
+```
+
+Register this lineage file before executing the run. At this point every
+declared artifact already exists and has been fingerprinted. The declared
+output path is deliberately the only planned file that does **not** yet exist.
+This makes the lineage a pre-run commitment to the exact output the workflow
+expects to create. The standard workflow registers three milestones: lineage,
+output, then attestation. It need not register every input file individually
+because their exact fingerprints are already inside the lineage.
+
+```bash
+digitalownership v2 register evidence/software-run-v1.lineage.json --account \
+  --approval none --wait --device-file "$DEVICE_FILE" \
+  --no-archive --receipt-out evidence/receipts/lineage.digitalownership.json
+```
+
+Use a `Delegated` device only for deliberately unattended controlled hosts. With a `Pipeline` device, prepare this exact file and obtain an Approval-device signature using the normal V2 browser or CLI review route.
+
+## 5. Run and register the output
+
+Run your real command; DigitalOwnership never runs it for you. Then register the exact output declared in the lineage template:
+
+```bash
+node src/main.js --config config/run.json
+
+digitalownership v2 register out/output.json --account \
+  --approval none --wait --device-file "$DEVICE_FILE" \
+  --no-archive --receipt-out evidence/receipts/output.digitalownership.json
+```
+
+## 6. Attest the completed run
+
+Create the attestation only after the output exists. Receipt options are validated against the retained files before their registry keys are copied into the attestation:
+
+For `training-run`, the output can be a model file such as `out/model-v1.onnx`. The command still calls it `--output` so the same attestation command also works for reports, binaries, result sets, and other software-generated files.
+
+```bash
+digitalownership provenance attest \
+  --lineage evidence/software-run-v1.lineage.json \
+  --output out/output.json --base-dir . \
+  --lineage-receipt evidence/receipts/lineage.digitalownership.json \
+  --output-receipt evidence/receipts/output.digitalownership.json \
+  --out evidence/software-run-v1.run-attestation.json
+
+digitalownership v2 register evidence/software-run-v1.run-attestation.json --account \
+  --approval none --wait --device-file "$DEVICE_FILE" \
+  --no-archive --receipt-out evidence/receipts/attestation.digitalownership.json
+```
+
+`provenance attest` validates the current lineage again, including every
+declared input and closed dataset manifest, then checks that the selected
+output is the exact path declared before the run. `provenance verify` repeats
+those local checks later. Neither command proves that the software actually
+read those inputs while producing the output; it proves that the attestation
+links the retained output to the declared, matching inputs.
+
+Optional `--metrics`, `--metrics-receipt`, and `--metrics-registry-key` add an evaluation report to the attestation. They do not change the output artifact.
+
+## 7. Verify and retain evidence
+
+Local verification checks the output, attestation, lineage, every declared artifact, and each declared dataset inventory without network access:
+
+```bash
+digitalownership provenance verify --base-dir . \
+  --output out/output.json \
+  --attestation evidence/software-run-v1.run-attestation.json
+```
+
+Then verify registered files through the normal V2 CLI verifier or the direct RPC verifier. Retain the original input manifest, lineage, output, attestation, and every receipt together. The receipt records the V2 registry key, transaction, signing device, and authorization path; it is not a substitute for the original file it fingerprints.
+
+## Reference: schemas and commands
+
+| Record | Schema | Created by |
+| --- | --- | --- |
+| Dataset manifest | `digitalownership-dataset-manifest-v1` | `provenance dataset-manifest` |
+| Lineage template | `digitalownership-run-lineage-template-v1` | `provenance project init` or `provenance init` |
+| Lineage declaration | `digitalownership-run-lineage-v1` | `provenance prepare` |
+| Run attestation | `digitalownership-run-attestation-v1` | `provenance attest` |
+
+`provenance attest --output` and `provenance verify --output` intentionally use generic naming. A training profile may call that file a model; a software profile may call it a report, release artifact, result set, or other output.
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | Profile used to create the template: `training-run` or `software-run`. |
+| `artifacts.<name>.role` | Purpose of a declared file, such as `source`, `dataset-manifest`, `configuration`, or `environment`. Use lowercase letters, digits, hyphens, or underscores; underscores are stored canonically as hyphens, so `dataset_manifest` and `dataset-manifest` are equivalent. |
+| `artifacts.<name>.sha512` | SHA-512 of that exact artifact, written by `provenance prepare`. |
+| `artifacts.<name>.registryKey` | `null` when not separately registered; otherwise the V2 key for that exact artifact. |
+| `declaredOutput` | Output path, format, and role expected before the run begins. |
+| `run` | Declared command, source revision, and non-secret parameters; it is a claim, not proof of execution. |
+| `lineage` | Fingerprint and optional V2 registry key of the pre-run lineage declaration. |
+| `output` | Fingerprint and optional V2 registry key of the completed output. |
+| `evaluation` | Optional metrics or evaluation-file fingerprint and registry key. |
+| `account.expectedAccountEmail` | Optional lowercase local metadata. It is not stored on-chain; a verifier may hash it locally and compare the result with the V2 registration's on-chain `emailClaimHash`. |
+
+For a whole Git source state rather than selected source files, teams may declare a deterministic source archive as one `source` artifact. That is an advanced policy choice, not part of the quick start; the ordinary workflow covers only the explicitly declared source artifacts.

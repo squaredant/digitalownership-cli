@@ -16,11 +16,18 @@ The same object is included in `verify` and `register` output.
 | Field | Meaning |
 | --- | --- |
 | `fileName` | Base file name only, without the local directory path. |
-| `format` | Lowercase file extension without the dot, for example `odt`, `pdf`, or `rds`. |
+| `format` | Detected PDF or ZIP package format where recognized. Otherwise, the lowercase filename extension for display. |
 | `hashAlgorithm` | Hash used for `documentFingerprint`; currently `SHA-512`. |
 | `documentFingerprint` | Lowercase, 128-character SHA-512 hexadecimal value calculated locally. It is the source value from which registry keys are derived. |
 | `hashScope` | Versioned rule that specifies what was hashed. A verifier must use the same scope. |
 | `includedEntries` | Ordered paths inside an Office ZIP package that contributed to the content fingerprint. It is `[]` when the complete file bytes were hashed instead. |
+
+Fingerprinting selects the scope from the file bytes. A PDF header selects
+whole-file PDF hashing. Supported Office ZIP packages are recognized by their
+internal entries. Other formats use exact-file hashing. Renaming a file
+preserves its fingerprint. When a recognized Office file has no matching
+stable-content registration, verification also checks its exact bytes for
+an earlier registration.
 
 ### Hash Scopes And `includedEntries`
 
@@ -35,42 +42,41 @@ It does not mean that no data was fingerprinted.
 
 ## Verification Output
 
-`digitalownership verify <file>` returns `verified: true` only after the public
-verification service has confirmed the derived registry key on-chain.
+`digitalownership verify <file>` returns `verified: true` only after it has
+confirmed the derived registry key on-chain.
+
+### Primary V2 Verification Output
 
 | Field | Meaning |
 | --- | --- |
-| `ok` | Same outcome as `verified` for the CLI command. A non-confirmed lookup exits with status `1`. |
-| `endpoint` | Verification service URL used, without query parameters. |
+| `protocol` | `v2` for a successful V2 device-authorized registration. |
 | `fingerprint` | The local fingerprint object described above. |
-| `verified` | `true` only when a registration was found. |
-| `registryKey` | Confirmed 32-byte registry key, prefixed with `0x`. It is blank when no registration was confirmed. |
-| `status` | HTTP status returned by the verification service. |
-| `verification` | On-chain result and optional transaction/event enrichment fields below. |
+| `verified` | `true` only when the V2 registry record and historic device authorization checks succeed. |
+| `registryKey` | Confirmed V2 32-byte registry key, prefixed with `0x`. |
+| `chainId` | Decimal EVM chain ID read from the V2 configuration. |
+| `registryAddress` | V2 registry contract checked directly through the RPC. |
+| `directoryAddress` | V2 account-key directory checked directly through the RPC. |
+| `sourceFingerprintCommitment` | Keccak-256 commitment derived locally from the file's SHA-512 fingerprint. |
+| `emailClaimHash` | Keccak-256 account claim derived locally from the normalized supplied email. |
+| `registration` | V2 on-chain registration and authorization details described below. |
 
-### `verification` Object
+### V2 `registration` Object
 
 | Field | Meaning |
 | --- | --- |
-| `ok` | `true` when the registry key exists on-chain. |
-| `hash` | SHA-512 source fingerprint supplied for lookup. |
-| `registrationMethod` | `email_anchored_account` when verification used `--email`; otherwise `wallet_or_document_key`. |
-| `registrant` | On-chain address recorded by the registry contract. This is an address, not an email address. |
-| `creationTimeStamp` | Unix timestamp in seconds recorded by the registry contract. |
-| `contractAddress` | Registry contract in which the registration was found. |
-| `currentRegistryAddress` | Currently configured registry contract used as the start of lookup. |
-| `foundInPreviousRegistry` | `true` when the registration was found in a predecessor registry. |
-| `registryDepth` | Number of predecessor links followed before finding the registration. |
-| `searchedRegistries` | Registry addresses checked during lookup. |
-| `network` | Network name, currently `arbitrum-one` in production. |
-| `transactionHash` | Optional Arbitrum transaction hash recovered from the registration event. |
-| `transactionUrl` | Optional explorer URL for `transactionHash`. |
-| `blockNumber` | Optional Arbitrum block number containing the recovered event. |
-
-`owner` may appear in direct raw API responses from older service versions. It
-is a backwards-compatible alias of `registrant`, not an account email. The CLI
-normalizes it to `registrant` and does not emit `owner` in its verification
-output.
+| `registeredAt` | Unix seconds recorded by the V2 registry. |
+| `accountEpoch` | Account key-history epoch recorded with the registration. |
+| `authorizationMode` | `account-approved` for a Pipeline registration signed by a distinct Approval device, or `delegated` for deliberate unattended automation. |
+| `authorizationDeviceAddress` | Public Pipeline or Delegated device address that signed the registration. |
+| `authorizationDeviceRole` | `pipeline` or `delegated`, matching the authorization mode used for this registration. |
+| `approvalDeviceAddress` | Public distinct Approval device address that signed this exact `account-approved` registration. It is not used for a Delegated registration. |
+| `deviceLifecycleApprovalDeviceAddress` | Optional public Approval device that added the registration-signing device to the account-key directory. This is device-lifecycle authorization, not a second per-file signature. It is unavailable for an initial/bootstrap or recovery key and when its `KeyAdded` event is outside the configured lookup range. |
+| `deviceLifecycleTransactionHash` | Transaction containing the lifecycle event when it was found. |
+| `deviceLifecycleBlockNumber` | Block containing the lifecycle event when it was found. |
+| `deviceLifecycleStatus` | Public key-lifecycle origin or lookup outcome. See [V2 Device Signing: status values](v2-device-signing.md#devicelifecyclestatus-values) for the complete controlled vocabulary and audit meaning. |
+| `deviceLifecycleReason` | Present when historical lifecycle enrichment could not be completed. It does not invalidate the file registration. |
+| `authorizationDeviceAuthorizedAtRegistration` | Whether the Pipeline/Delegated device had the required role at the recorded time. |
+| `approvalDeviceAuthorizedAtRegistration` | Whether the Approval device had the Approval role at the recorded time. |
 
 ## Local Registration Receipt
 
@@ -94,7 +100,7 @@ receipt or contact the service. The resulting
 manifest includes a public `registrationEmail`; it must match `accountEmail`
 when the receipt contains that private field. See the
 [publication-manifest schema](../test-vectors/schemas/publication-manifest.v1.schema.json)
-and [publisher workflow](web-publication-verification.md).
+and the [archived publisher workflow](../archive/web-publication/workflow.md).
 
 | Field | Meaning |
 | --- | --- |
@@ -108,10 +114,22 @@ and [publisher workflow](web-publication-verification.md).
 | `documentHash` | Local SHA-512 document fingerprint, without an `0x` prefix. |
 | `hashAlgorithm` | Algorithm for `documentHash`; currently `SHA-512`. |
 | `hashScope` | Versioned fingerprint rule used for the document. |
-| `format` | Lowercase source file extension without the dot. |
+| `format` | Source format reported when the fingerprint was calculated. |
 | `registryKey` | On-chain 32-byte registry key, prefixed with `0x`. |
-| `registrationMethod` | Registration path, normally `email_anchored_account` for this CLI release. |
-| `registrationWallet` | On-chain registry `registrant` address. It is an address, not the gas-paying relayer. |
+| `registrationMethod` | Registration path: `v2_account_approved` for a Pipeline registration approved by a separate Approval device, or `v2_delegated_device` for intentional unattended V2 automation. |
+| `authorizationMode` | Optional V2 authorization class: `account-approved` or `delegated`. |
+| `authorizationDeviceAddress` | V2 public address that authorized the registration: the Pipeline device for `account-approved`, or the Delegated device for `delegated`. This is the clearest audit field for the file-signing device. |
+| `authorizationDeviceRole` | V2 role of `authorizationDeviceAddress`: `pipeline` or `delegated`. |
+| `approvalDeviceAddress` | Optional V2 public address of the distinct Approval device that approved an `account-approved` Pipeline registration. It is omitted for a Delegated registration; this is equivalent to `null` in direct-RPC output. |
+| `directoryAddress` | V2 Account Key Directory used to check historic authorization. It should equal the registry contract's configured directory. |
+| `sourceFingerprintCommitment` | On-chain Keccak-256 commitment derived from the receipt's SHA-512 `documentHash`. It is not the SHA-512 itself. |
+| `emailClaimHash` | On-chain privacy-preserving claim derived from the normalized account email. It is not the plaintext `accountEmail`. |
+| `accountEpoch` | Account key-history generation recorded on-chain with this registration. Recovery creates a later epoch. |
+| `authorizationDeviceAuthorizedAtRegistration` | `true` when the Account Key Directory confirms the Pipeline or Delegated signing device had its required role at `registeredAt` in `accountEpoch`. |
+| `approvalDeviceAuthorizedAtRegistration` | `true` when the separate Approval device had its required role at `registeredAt`. It is omitted for Delegated registrations because there is no per-file Approval signature. |
+| `deviceLifecycleApprovalDeviceAddress` | Optional Approval-device address that added `authorizationDeviceAddress` to the account-key directory. It documents device lifecycle, not per-file approval. |
+| `deviceLifecycleStatus`, `deviceLifecycleReason` | Optional result of the public historical lookup. A missing lifecycle Approval address never invalidates a confirmed file registration; the reason explains why enrichment was unavailable. |
+| `deviceLifecycleTransactionHash`, `deviceLifecycleBlockNumber` | Optional location of the public device-lifecycle event when recorded by a verification method. |
 | `contract` | Registry contract address. |
 | `chainId` | EVM chain ID in hexadecimal form, for example `0xa4b1` for Arbitrum One. |
 | `network` | Derived network name, for example `arbitrum-one`. |
@@ -124,18 +142,28 @@ and [publisher workflow](web-publication-verification.md).
 | `logIndex` | Position of the `DocumentRegistered` event log within its block. |
 | `eventName` | Expected event name: `DocumentRegistered`. |
 | `eventRegistryKey` | Registry key decoded from the confirmed event. It should equal `registryKey`. |
-| `eventRegistrant` | Registrant address decoded from the confirmed event. It should equal `registrationWallet`. |
 | `eventRegisteredAt` | Unix timestamp decoded from the confirmed event. It should equal `registeredAt`. |
 | `transactionStatus` | `confirmed-success` after the receipt and event were checked. |
 | `registrationStartedAt` | Pipeline request creation time, in UTC database timestamp form. |
-| `pipelineRequestId` | DigitalOwnership pipeline registration request ID. |
+| `requestId` | V2 registration job UUID. Use it unchanged with `v2 archive-registration --request-id`. |
 | `clientReference` | Optional caller-visible source reference sent with the registration. The CLI leaves it empty by default so local file names are not sent to the service. |
 | `accountEmail` | Private local metadata returned to the CLI through the authenticated pipeline account endpoint. It is the email of the account that owns the pipeline credential. |
 | `createdAt` | ISO 8601 UTC time at which the CLI wrote this receipt. |
 
 New receipts do not write an `owner` field. Historic records can contain it:
 for old account records it may be an email, and for old wallet records it may
-be an address. Prefer `accountEmail` and `registrationWallet` instead.
+be an address. Prefer `accountEmail`; for V2, use `authorizationDeviceAddress`.
+
+### Comparing a V2 receipt with direct-RPC verification
+
+The receipt retains `chainId` in hexadecimal to preserve the registration API
+format; direct-RPC tools commonly print decimal. For example, receipt
+`0x66eee` and RPC `421614` both mean Arbitrum Sepolia. Receipt `contract`
+equals RPC `registryAddress`; receipt `authorizationDeviceAddress` equals RPC
+`authorizationDeviceAddress` (older standalone scripts may call it
+`signingDeviceAddress`). New receipts retain the remaining privacy-preserving
+and lifecycle values above so the two views can be compared without exposing a
+plaintext account email on-chain.
 
 ## Registration And Approval Responses
 

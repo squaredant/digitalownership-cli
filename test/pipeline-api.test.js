@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
 
-import { getAccount, getBalance, requestApprovalFile } from "../lib/pipeline-api.js";
+import { getAccount, getBalance, requestApprovalFile, submitV2DeviceAddition, submitV2DeviceRevocation } from "../lib/pipeline-api.js";
 
 async function withServer(handler, callback) {
   const server = createServer(handler);
@@ -80,4 +80,28 @@ test("required approval creates a browser-approval request instead of registerin
     if (originalChainId === undefined) delete process.env.DIGITALOWNERSHIP_CHAIN_ID;
     else process.env.DIGITALOWNERSHIP_CHAIN_ID = originalChainId;
   }
+});
+
+test("V2 device lifecycle requests use the versioned API and transmit only signed public requests", async () => {
+  const request = {
+    emailClaimHash: `0x${"11".repeat(32)}`, authorizingDevice: "0x1111111111111111111111111111111111111111",
+    newDevice: "0x2222222222222222222222222222222222222222", newDeviceExpiresAt: "0", role: 2, nonce: "4", deadline: "1900000000",
+  };
+  await withServer((incoming, response) => {
+    assert.equal(incoming.headers.authorization, "Bearer do_at_test-token");
+    assert.ok(["/api/v2/devices/add", "/api/v2/devices/revoke"].includes(incoming.url));
+    let raw = "";
+    incoming.on("data", (chunk) => { raw += chunk; });
+    incoming.on("end", () => {
+      const body = JSON.parse(raw);
+      assert.deepEqual(body.request, request);
+      assert.match(body.authorizingDeviceSignature, /^0x/);
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ device: { action: incoming.url.endsWith("add") ? "added" : "revoked" } }));
+    });
+  }, async (url) => {
+    const signatures = { authorizingDeviceSignature: `0x${"aa".repeat(65)}`, newDevicePossessionSignature: `0x${"bb".repeat(65)}` };
+    assert.equal((await submitV2DeviceAddition({ request, ...signatures }, { token: "do_at_test-token", url })).device.action, "added");
+    assert.equal((await submitV2DeviceRevocation({ request, authorizingDeviceSignature: signatures.authorizingDeviceSignature }, { token: "do_at_test-token", url })).device.action, "revoked");
+  });
 });

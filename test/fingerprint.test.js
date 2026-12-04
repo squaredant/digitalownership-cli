@@ -36,6 +36,24 @@ for (const vector of manifest.registryKeyVectors) {
   });
 }
 
+test("file bytes determine the scope even when PDF and Office extensions are swapped", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "digitalownership-cli-"));
+  for (const [original, renamed] of [
+    ["office-content-v1.docx", "document.pdf"],
+    ["office-content-v1.odt", "document.zip"],
+    ["pdf-file-v1.pdf", "document.docx"],
+    ["exact-file-v1.txt", "document.xlsx"],
+  ]) {
+    const source = join(VECTOR_ROOT, "fixtures", original);
+    const destination = join(directory, renamed);
+    await writeFile(destination, await readFile(source));
+    const expected = await fingerprintFile(source);
+    const actual = await fingerprintFile(destination);
+    assert.equal(actual.hashScope, expected.hashScope);
+    assert.equal(actual.documentFingerprint, expected.documentFingerprint);
+  }
+});
+
 for (const extension of ["rds", "parquet", "hdf5", "duckdb", "jsonl"]) {
   test(`common pipeline extension uses exact-file scope: .${extension}`, async () => {
     const directory = await mkdtemp(join(tmpdir(), "digitalownership-cli-"));
@@ -46,3 +64,12 @@ for (const extension of ["rds", "parquet", "hdf5", "duckdb", "jsonl"]) {
     assert.match(result.documentFingerprint, /^[0-9a-f]{128}$/);
   });
 }
+
+test("an unlisted AI artifact extension uses exact-file scope", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "digitalownership-cli-"));
+  const path = join(directory, "model.safetensors");
+  await writeFile(path, Buffer.from("synthetic model artifact\n"));
+  const result = await fingerprintFile(path);
+  assert.equal(result.hashScope, "digitalownership-exact-file-v1");
+  assert.match(result.documentFingerprint, /^[0-9a-f]{128}$/);
+});

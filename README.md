@@ -1,31 +1,14 @@
 # DigitalOwnership CLI
 
-DigitalOwnership CLI fingerprints a file on your machine, registers that
-fingerprint through a DigitalOwnership account, and verifies the same file
-later. Original files are never uploaded during registration.
+Register files from your terminal and retain evidence you can independently verify. Your source files stay under your control.
 
-It is intended for individual files, controlled workflows, and build or data
-pipelines where an independently verifiable record of a specific version is
-useful.
+| I want to… | Start here |
+| --- | --- |
+| Register a GitHub release automatically | [GitHub Actions release evidence](examples/github-actions/README.md) |
+| Record the inputs and output of a software or model run | [Provenance quick start](docs/provenance-pipeline-quickstart.md) |
+| Register a file after someone reviews it | [Reviewed registration](#reviewed-registration) |
 
-## What It Does
-
-- Calculates a SHA-512 fingerprint locally.
-- Registers the fingerprint on the configured public registry.
-- Creates a local archive and JSON receipt for registered files.
-- Verifies a supplied file against the registry later.
-- Supports browser-approved account registrations and unattended pipeline
-  registrations.
-
-A successful verification concerns the bytes of the file presented for
-verification. The receipt is useful evidence and operational metadata, but it
-is not required to verify the file registration.
-
-## Quick Start
-
-### 1. Install
-
-The CLI currently runs from this repository.
+## 1. Install and connect
 
 ```bash
 git clone https://github.com/squaredant/digitalownership-cli.git
@@ -35,223 +18,114 @@ npm link
 digitalownership --help
 ```
 
-`npm link` makes the local `digitalownership` command available on your
-terminal `PATH`. To remove that link later:
+Sign in to your DigitalOwnership account, complete business onboarding, and set up your first **Approval** device in the browser. Download its encrypted backup and keep its passphrase separately. Once DigitalOwnership activates the device, unlock it and copy its public address. Under **Developer tools**, create a pipeline integration and save its credential privately.
+
+For staging, create a private `.env` and add it to `.gitignore`. Get the current addresses from preflight and use them for device management.
+
+```dotenv
+DIGITALOWNERSHIP_PIPELINE_CREDENTIAL='do_pi_...'
+DIGITALOWNERSHIP_PIPELINE_API_URL='https://stagingdigitalownership.squaredant.com/api/credit/api/v1'
+DIGITALOWNERSHIP_V2_RPC_URL='https://sepolia-rollup.arbitrum.io/rpc'
+```
 
 ```bash
-npm unlink -g @squaredant/digitalownership-cli
+set -a
+source .env
+set +a
+
+digitalownership v2 preflight --account
+
+# Copy chainId and directoryAddress from the result.
+export DIGITALOWNERSHIP_V2_CHAIN_ID='<chainId>'
+export DIGITALOWNERSHIP_V2_ACCOUNT_KEY_DIRECTORY_ADDRESS='<directoryAddress>'
+export DIGITALOWNERSHIP_V2_REGISTRY_ADDRESS='<registryAddress>'
 ```
 
-This removes only the terminal command link. It does not delete the cloned
-repository or revoke a DigitalOwnership pipeline integration.
+Check that preflight reports `ready: true` before registering. The API URL above selects staging.
 
-### 2. Create a pipeline integration
+## 2. Authorize a registration device
 
-Sign in to [DigitalOwnership](https://digitalownership.squaredant.com/account),
-open **Developer tools**, and create a pipeline integration. Store its
-credential in the environment that runs the CLI. Do not commit it to source
-control.
+```mermaid
+flowchart LR
+    A[Create registration key] --> B[Prepare device request]
+    B --> C[Account holder signs in browser]
+    C --> D[Submit signed JSON]
+    D --> E[Check active role]
+```
+
+Choose **Pipeline** for human review of each exact file. Choose **Delegated** for an unattended job that the account holder has explicitly authorized.
+
+On the registration host, set `DIGITALOWNERSHIP_DEVICE_PASSPHRASE` privately to a new passphrase, then run:
 
 ```bash
-export DIGITALOWNERSHIP_REGISTRY_ADDRESS='0xf495d81eb4A64d213f6BAC2bD23EE9A147956169'
-export DIGITALOWNERSHIP_CHAIN_ID='0xa4b1'
-export DIGITALOWNERSHIP_PIPELINE_CREDENTIAL='do_pi_...'
-export DIGITALOWNERSHIP_PIPELINE_TOKEN="$(digitalownership token | jq -r '.accessToken')"
+ROLE=pipeline   # Use delegated for unattended registration.
+DEVICE_FILE="$HOME/.digitalownership/${ROLE}-device.json"
+APPROVAL_ADDRESS='<public address of your active Approval device>'
+
+digitalownership device create --device-file "$DEVICE_FILE"
+digitalownership device prepare-add --account --role "$ROLE" \
+  --device-file "$DEVICE_FILE" --approval-device-address "$APPROVAL_ADDRESS" \
+  --out ./prepared-device-add.json
 ```
 
-The account connected to the integration supplies the registration identity
-and credits. Use a durable shared account where appropriate, for example
-`publications@example.org`, rather than an individual employee account.
-
-### 3. Check readiness
+In your account, unlock the Approval device and open **Add a WordPress, CLI, or pipeline device**. Upload `prepared-device-add.json`, check the role and address, authorize the device, and download the signed JSON. Use the downloaded filename in the command below.
 
 ```bash
-digitalownership doctor
-digitalownership balance
+digitalownership device submit-add ./downloaded-approval.json --account \
+  --result-out ./device-activation.json
+
+digitalownership device status --account --device-file "$DEVICE_FILE"
 ```
 
-`doctor` checks the local configuration and service reachability. `balance`
-shows the credits available to the connected account.
+Confirm `active: true` and the expected role. See the [device manual](docs/v2-device-signing.md) for CLI approvals, device rotation, and revocation.
 
-### 4. Register a file
+## 3. Register a file
 
-For a first registration, require account-owner approval:
+### Reviewed registration
+
+```mermaid
+sequenceDiagram
+    participant P as Pipeline host
+    participant A as Account holder
+    participant S as DigitalOwnership
+    P->>S: Prepare locally and request review
+    P->>A: Share exact file and review URL
+    A->>S: Compare SHA-512 and approve
+    S-->>P: Registration completed
+    P->>P: Retain file and receipt
+```
+
+With the Pipeline key selected:
 
 ```bash
-digitalownership register ./report.pdf --account \
-  --approval required --wait
+digitalownership v2 prepare-registration ./report.pdf --account \
+  --device-file "$DEVICE_FILE" --out ./prepared-report.json
+digitalownership v2 request-approval ./prepared-report.json --account \
+  --result-out ./report-review.json
 ```
 
-The command prints a review link. The account owner reviews and approves the
-exact fingerprint in the DigitalOwnership account. One credit is spent only
-after approval. The CLI writes a registered archive and receipt unless you
-opt out explicitly.
-
-### 5. Store local evidence
-
-By default, `register` copies the registered file to a sibling
-`DigitalOwnershipArchive/` directory and writes its receipt beneath
-`DigitalOwnershipArchive/.DigitalOwnershipRecords/`. Set `--archive-dir` to
-place both in your own private evidence directory:
+Open the returned `reviewUrl`. Give the approver access to the exact original so they can calculate its SHA-512 independently and compare it before approving. Once completed, use the `requestId` from the result:
 
 ```bash
-digitalownership register ./out/report.pdf --account \
-  --approval required --wait \
-  --archive-dir ./private-evidence/releases/2026-11-01
+digitalownership v2 archive-registration ./report.pdf --account \
+  --request-id '<requestId>' --archive-dir ./private-evidence
 ```
 
-The registered copy is written directly in that directory; its receipt is
-written beneath `.DigitalOwnershipRecords/` within it.
+### Unattended registration
 
-If your pipeline already preserves the exact source file, avoid the extra copy
-and choose the private receipt location explicitly:
+With your Delegated key selected:
 
 ```bash
-digitalownership register ./out/report.pdf --account \
-  --approval required --wait \
-  --no-archive \
-  --receipt-out ./private-evidence/report.digitalownership.json
+digitalownership v2 register ./report.pdf --account --approval none --wait \
+  --device-file "$DEVICE_FILE" --archive-dir ./private-evidence
 ```
 
-`--no-archive` always requires `--receipt-out`. The receipt is useful private
-metadata and may include the account email; do not deploy it with public files.
-It is not required to verify the later file against the public registry.
+## 4. Verify and retain
 
-For web-publication workflows, use `--receipt-dir` instead. It stores the two
-registered archive copies and their private receipts under the directory you
-choose. See the [web publication quick start](examples/web-publication/README.md).
-
-### 6. Verify later
+Keep the registered file and receipt together. Use the original registration email for verification.
 
 ```bash
-digitalownership verify ./DigitalOwnershipArchive/report.<registry-key>.registered.pdf \
-  --email publications@example.org
+digitalownership verify ./report.pdf --email account@example.org
 ```
 
-Verification fingerprints the supplied file again and checks the resulting
-registration key against the public registry. Use the email address associated
-with the account registration.
-
-### Pipeline output
-
-Every completed registration prints one JSON object to standard output. Read
-the returned paths rather than reconstructing archive filenames yourself:
-
-```bash
-registration_result="$(digitalownership register ./out/report.pdf --account --approval none \
-  --archive-dir ./private-evidence/releases/2026-11-01)"
-archive_path="$(printf '%s' "$registration_result" | jq -er '.archive.archivePath')"
-account_email="$(printf '%s' "$registration_result" | jq -er '.archive.receipt.accountEmail')"
-
-digitalownership verify "$archive_path" --email "$account_email"
-```
-
-The same result exposes `.archive.receiptPath`. Approval links are printed to
-standard error, so they do not corrupt the captured JSON output.
-
-## Core Commands
-
-Fingerprint a file without registering it:
-
-```bash
-digitalownership fingerprint ./report.pdf
-```
-
-Register with a browser review by the account owner:
-
-```bash
-digitalownership register ./out/final-report.json --account \
-  --approval required --wait
-```
-
-Register without a browser review only in a controlled, authorised pipeline:
-
-```bash
-digitalownership register ./out/final-report.json --account --approval none
-```
-
-`--approval none` is deliberately for unattended workflows. Start with
-`--approval required` until the pipeline and its access controls are proven.
-
-## A Simple Pipeline
-
-Use the CLI after a valuable output has been created, approved, or released.
-Do not timestamp every transient build log or intermediate file.
-
-```text
-protected pipeline credential
-        -> short-lived access token
-        -> optional doctor and balance check
-        -> register selected output
-        -> retain archive and receipt
-        -> verify at handover, audit, or release
-```
-
-The [pipeline API guide](docs/pipeline-api.md) describes credentials, approval
-modes, error handling, and environment variables. The
-[receipt data dictionary](docs/receipt-schema.md) explains the JSON fields.
-The [GitHub Actions example](examples/github-actions/README.md) shows a
-release-triggered workflow.
-
-## Built Solutions
-
-### Model Provenance
-
-The CLI can prepare a local, auditable lineage declaration and a run
-attestation for a model, its declared inputs, and selected outputs. This is a
-provenance evidence layer, not a claim that the CLI independently executed a
-training run.
-
-- [Model provenance guide](docs/model-provenance.md)
-- [Runnable local example](examples/model-provenance/README.md)
-
-### Web Publication Verification
-
-The publication commands create and retain a manifest for a public,
-fixed-content file. A visitor can then independently compare the declared
-content with its registration.
-
-- [Web publication quick start](examples/web-publication/README.md)
-- [Hosting, CORS, and verification guide](docs/web-publication-verification.md)
-- [Publication manifest schema](test-vectors/schemas/publication-manifest.v1.schema.json)
-
-The WordPress implementation is a separate plugin product. It uses this
-protocol but has its own release and WordPress.org review lifecycle.
-
-## Command Reference
-
-```text
-digitalownership fingerprint <file>
-digitalownership verify <file> [--email <registration-email>]
-digitalownership doctor
-digitalownership token
-digitalownership balance
-digitalownership register <file> --account --approval none|required [--wait]
-digitalownership publication manifest ...
-digitalownership publication publish ...
-digitalownership publication retain ...
-digitalownership provenance init|prepare|attest|verify ...
-```
-
-Run `digitalownership --help` for the command reference. The linked pipeline,
-publication, and provenance guides above provide complete options and examples
-for those workflows.
-
-## Security And Limits
-
-- Keep pipeline credentials and access tokens secret.
-- Do not put credentials in repositories, screenshots, receipts, or logs.
-- Registration establishes evidence that a fingerprint was registered no later
-  than the recorded transaction time. It does not itself prove authorship,
-  legal ownership, truthfulness, or regulatory compliance.
-- Preserve registered files and receipts according to your own retention
-  requirements.
-- Direct wallet registrations are separate from the account-credit workflow.
-
-## Development
-
-```bash
-npm test
-python3 test-vectors/scripts/verify-vectors.py
-npm run example:model-provenance
-```
+See the [full CLI manual](docs/cli-manual.md) for [time capsules](docs/cli-manual.md#package-a-completed-registration), [preflight options](docs/cli-manual.md#check-readiness-before-signing), and troubleshooting. See the [receipt data dictionary](docs/receipt-schema.md) for verification fields and fingerprint scopes.
