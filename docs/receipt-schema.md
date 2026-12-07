@@ -145,7 +145,7 @@ and the [archived publisher workflow](../archive/web-publication/workflow.md).
 | `eventRegisteredAt` | Unix timestamp decoded from the confirmed event. It should equal `registeredAt`. |
 | `transactionStatus` | `confirmed-success` after the receipt and event were checked. |
 | `registrationStartedAt` | Pipeline request creation time, in UTC database timestamp form. |
-| `requestId` | V2 registration job UUID. Use it unchanged with `v2 archive-registration --request-id`. |
+| `requestId` | V2 registration job UUID. Use it unchanged with `archive-registration --request-id`. |
 | `clientReference` | Optional caller-visible source reference sent with the registration. The CLI leaves it empty by default so local file names are not sent to the service. |
 | `accountEmail` | Private local metadata returned to the CLI through the authenticated pipeline account endpoint. It is the email of the account that owns the pipeline credential. |
 | `createdAt` | ISO 8601 UTC time at which the CLI wrote this receipt. |

@@ -19,7 +19,7 @@ flowchart LR
 Use the same DigitalOwnership account across the workflow. Load the passphrase for the key on the host performing each signing step. Set `DEVICE_FILE` to that host's registration key.
 
 ```bash
-digitalownership v2 preflight --account --device-file "$DEVICE_FILE" --role pipeline
+digitalownership preflight --account --device-file "$DEVICE_FILE" --role pipeline
 ```
 
 Use `--role delegated` for unattended registration. Check `ready: true`. Preflight shows the available allowance, contract status, relayer readiness, and the key's current role. It reserves no allowance. Preparation and unattended registration also check readiness. Preparation and unattended registration discover the current contracts from the service. Check any [explicit address settings](cli-manual.md#install-and-connect) after a cutover.
@@ -35,10 +35,10 @@ export DIGITALOWNERSHIP_PIPELINE_TOKEN="$(digitalownership token | jq -er '.acce
 **Pipeline operator.** Fingerprint the file, prepare the signed request, and ask the service to open a review.
 
 ```bash
-digitalownership v2 prepare-registration ./report.pdf --account \
+digitalownership prepare-registration ./report.pdf --account \
   --device-file "$DEVICE_FILE" --out ./prepared-report.json
 
-digitalownership v2 request-approval ./prepared-report.json --account \
+digitalownership request-approval ./prepared-report.json --account \
   --result-out ./report-review.json
 ```
 
@@ -49,7 +49,7 @@ Share the `reviewUrl` returned by the second command and provide the original fi
 **Pipeline operator.** Once the request is completed, retrieve its receipt and archive the unchanged original:
 
 ```bash
-digitalownership v2 archive-registration ./report.pdf --account \
+digitalownership archive-registration ./report.pdf --account \
   --request-id '<requestId from report-review.json>' \
   --archive-dir ./private-evidence
 ```
@@ -63,9 +63,9 @@ Use this when the account holder keeps a separate, active Approval key in the CL
 **Account holder.** Run the review command, read the original, and independently compare its full fingerprint. Use the Approval key's passphrase to sign the request.
 
 ```bash
-digitalownership v2 review-registration ./prepared-report.json
+digitalownership review-registration ./prepared-report.json
 
-digitalownership v2 approve-registration ./prepared-report.json --account \
+digitalownership approve-registration ./prepared-report.json --account \
   --device-file "$HOME/.digitalownership/approval-device.json" \
   --confirm-sha512 '<verified fingerprint>' --out ./report-approval.json
 ```
@@ -75,7 +75,7 @@ Return the signed approval JSON to the pipeline operator.
 **Pipeline operator.** Submit both signatures, wait for confirmation, and retain the unchanged file and receipt.
 
 ```bash
-digitalownership v2 submit-registration ./prepared-report.json --account \
+digitalownership submit-registration ./prepared-report.json --account \
   --approval-file ./report-approval.json --wait --file ./report.pdf \
   --archive-dir ./private-evidence --result-out ./registration-result.json
 ```
@@ -85,7 +85,7 @@ digitalownership v2 submit-registration ./prepared-report.json --account \
 Use a dedicated Delegated key for a workflow the account holder has authorized to register without per-file sign-off.
 
 ```bash
-digitalownership v2 register ./report.pdf --account --approval none --wait \
+digitalownership register ./report.pdf --account --approval none --wait \
   --device-file "$DEVICE_FILE" --archive-dir ./private-evidence
 ```
 
@@ -98,7 +98,7 @@ Keep the original bytes and the receipt together. The commands above retain an a
 A time capsule packages the registered file, local receipt, chain and contract inputs, verification snapshot, and a standalone verifier. Use it for whole-file registrations, including PDFs.
 
 ```bash
-digitalownership v2 create-time-capsule ./report.pdf \
+digitalownership create-time-capsule ./report.pdf \
   --receipt ./report.digitalownership.json --out ./report.time-capsule.zip
 ```
 

@@ -46,7 +46,7 @@ The dataset manifest lists every file below `data/`. Verification detects additi
 digitalownership provenance dataset-manifest ./data --base-dir . \
   --out evidence/input-data-v1.dataset-manifest.json
 
-digitalownership v2 register evidence/input-data-v1.dataset-manifest.json --account \
+digitalownership register evidence/input-data-v1.dataset-manifest.json --account \
   --approval none --wait --device-file "$DEVICE_FILE" \
   --no-archive --receipt-out evidence/receipts/dataset.digitalownership.json
 ```
@@ -57,7 +57,7 @@ In `evidence/software-run.template.json`, set the dataset manifest entry’s `re
 digitalownership provenance prepare --base-dir . \
   --template evidence/software-run.template.json --out evidence/run.lineage.json
 
-digitalownership v2 register evidence/run.lineage.json --account \
+digitalownership register evidence/run.lineage.json --account \
   --approval none --wait --device-file "$DEVICE_FILE" \
   --no-archive --receipt-out evidence/receipts/lineage.digitalownership.json
 ```
@@ -67,7 +67,7 @@ digitalownership v2 register evidence/run.lineage.json --account \
 Run your own command and check that it creates the output path in the template. The example below uses `out/output.json`. Substitute your actual path throughout if it differs.
 
 ```bash
-digitalownership v2 register out/output.json --account --approval none --wait \
+digitalownership register out/output.json --account --approval none --wait \
   --device-file "$DEVICE_FILE" --no-archive --receipt-out evidence/receipts/output.digitalownership.json
 
 digitalownership provenance attest --base-dir . \
@@ -79,7 +79,7 @@ digitalownership provenance attest --base-dir . \
 digitalownership provenance verify --base-dir . \
   --output out/output.json --attestation evidence/run.attestation.json
 
-digitalownership v2 register evidence/run.attestation.json --account --approval none --wait \
+digitalownership register evidence/run.attestation.json --account --approval none --wait \
   --device-file "$DEVICE_FILE" --no-archive --receipt-out evidence/receipts/attestation.digitalownership.json
 ```
 

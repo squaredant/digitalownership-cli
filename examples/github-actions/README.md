@@ -15,7 +15,7 @@ flowchart LR
 Follow [CLI setup](../../README.md#1-install-and-connect) and [authorize a registration device](../../README.md#2-authorize-a-registration-device) with `ROLE=delegated`. Use a dedicated key for this repository. Confirm it is active and passes preflight:
 
 ```bash
-digitalownership v2 preflight --account --role delegated --device-file "$DEVICE_FILE"
+digitalownership preflight --account --role delegated --device-file "$DEVICE_FILE"
 ```
 
 The account holder approves the device once. Every published release using this workflow can then register without a separate approval.
@@ -49,7 +49,7 @@ Paste the clipboard into the device key secret below, then clear it. Base64 pack
 
 | Environment variable | Value |
 | --- | --- |
-| `DIGITALOWNERSHIP_CLI_REF` | Full 40-character commit SHA from the public `squaredant/digitalownership-cli` repository. Use a reviewed commit that includes `create-time-capsule`. |
+| `DIGITALOWNERSHIP_CLI_REF` | Full 40-character commit SHA from the public `squaredant/digitalownership-cli` repository. Use a reviewed commit whose CLI help lists `digitalownership register` and `digitalownership create-time-capsule` as top-level commands. |
 | `DIGITALOWNERSHIP_PIPELINE_API_URL` | `https://stagingdigitalownership.squaredant.com/api/credit/api/v1` for staging |
 | `DIGITALOWNERSHIP_V2_CHAIN_ID` | `chainId` returned by preflight |
 | `DIGITALOWNERSHIP_V2_ACCOUNT_KEY_DIRECTORY_ADDRESS` | `directoryAddress` returned by preflight |

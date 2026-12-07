@@ -141,7 +141,7 @@ reads the public contracts; it does not need the DigitalOwnership database.
 | --- | --- | --- |
 | `--out <path>` | Required reusable workflow artifact for V2 preparation, approval, and device lifecycle signing; also used by provenance commands for their declared artifact | CLI creates the file with exclusive creation and refuses an existing path. |
 | `--result-out <path>` | Optional JSON record of any CLI command's final response | Checked before command execution; the CLI refuses an existing path, including before a transaction can be submitted. |
-| `--confirm-sha512 <SHA-512>` | Explicit human confirmation needed before `v2 approve-registration` creates an Approval-device signature | Must exactly match the SHA-512 displayed by the prior `v2 review-registration` command. |
+| `--confirm-sha512 <SHA-512>` | Explicit human confirmation needed before `approve-registration` creates an Approval-device signature | Must exactly match the SHA-512 displayed by the prior `review-registration` command. |
 
 When both are used, they must be different paths.
 

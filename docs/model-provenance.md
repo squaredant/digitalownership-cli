@@ -111,7 +111,7 @@ output, then attestation. It need not register every input file individually
 because their exact fingerprints are already inside the lineage.
 
 ```bash
-digitalownership v2 register evidence/software-run-v1.lineage.json --account \
+digitalownership register evidence/software-run-v1.lineage.json --account \
   --approval none --wait --device-file "$DEVICE_FILE" \
   --no-archive --receipt-out evidence/receipts/lineage.digitalownership.json
 ```
@@ -125,7 +125,7 @@ Run your real command; DigitalOwnership never runs it for you. Then register the
 ```bash
 node src/main.js --config config/run.json
 
-digitalownership v2 register out/output.json --account \
+digitalownership register out/output.json --account \
   --approval none --wait --device-file "$DEVICE_FILE" \
   --no-archive --receipt-out evidence/receipts/output.digitalownership.json
 ```
@@ -144,7 +144,7 @@ digitalownership provenance attest \
   --output-receipt evidence/receipts/output.digitalownership.json \
   --out evidence/software-run-v1.run-attestation.json
 
-digitalownership v2 register evidence/software-run-v1.run-attestation.json --account \
+digitalownership register evidence/software-run-v1.run-attestation.json --account \
   --approval none --wait --device-file "$DEVICE_FILE" \
   --no-archive --receipt-out evidence/receipts/attestation.digitalownership.json
 ```

@@ -26,7 +26,7 @@ DIGITALOWNERSHIP_V2_RPC_URL='https://sepolia-rollup.arbitrum.io/rpc'
 set -a
 source .env
 set +a
-digitalownership v2 preflight --account
+digitalownership preflight --account
 ```
 
 Copy `chainId`, `directoryAddress`, and `registryAddress` into the variables below when a command requires a fixed target. Check the addresses again after a contract cutover.
@@ -39,25 +39,25 @@ export DIGITALOWNERSHIP_V2_REGISTRY_ADDRESS='<registryAddress>'
 
 | Commands | Contract settings |
 | --- | --- |
-| `v2 preflight`, `v2 prepare-registration`, `v2 register` | Discover current addresses from the service. Explicit overrides for preparation and registration must match it. |
+| `preflight`, `prepare-registration`, `register` | Discover current addresses from the service. Explicit overrides for preparation and registration must match it. |
 | `device enroll`, `status`, `prepare-add`, `approve-add`, `revoke` | Use the Directory and chain ID. |
 | `device create`, `submit-add`, `submit-revoke` | Need no address variables. |
-| `v2 review-registration`, `request-approval`, `approve-registration`, `submit-registration`, `archive-registration` | Use both addresses and the chain ID. |
+| `review-registration`, `request-approval`, `approve-registration`, `submit-registration`, `archive-registration` | Use both addresses and the chain ID. |
 | `verify` for direct verification | Use both addresses, chain ID and RPC URL from the original registration. |
-| `v2 create-time-capsule` | Reads the addresses from the receipt. An older receipt missing the Directory needs its original Directory address supplied in the environment. |
+| `create-time-capsule` | Reads the addresses from the receipt. An older receipt missing the Directory needs its original Directory address supplied in the environment. |
 
 ## Pick a task
 
 | Task | Commands and guide |
 | --- | --- |
 | **Set up or rotate a device** | `device create`, `prepare-add`, `submit-add`, `status`, and `revoke`. [Device setup and roles](v2-device-signing.md) |
-| **Register a reviewed file** | `v2 prepare-registration`, then request browser review or collect a CLI approval. [Browser approval](registration.md#reviewed-registration-in-the-browser) |
-| **Register unattended** | `v2 register` with a Delegated device. [Unattended registration](registration.md#unattended-registration) |
-| **Archive and package evidence** | `v2 archive-registration` and `v2 create-time-capsule`. [Receipts and time capsules](registration.md#retain-evidence) |
+| **Register a reviewed file** | `prepare-registration`, then request browser review or collect a CLI approval. [Browser approval](registration.md#reviewed-registration-in-the-browser) |
+| **Register unattended** | `register` with a Delegated device. [Unattended registration](registration.md#unattended-registration) |
+| **Archive and package evidence** | `archive-registration` and `create-time-capsule`. [Receipts and time capsules](registration.md#retain-evidence) |
 | **Record a software or model run** | `provenance project init`, `dataset-manifest`, `prepare`, `attest`, and `verify`. [Provenance quick start](provenance-pipeline-quickstart.md) |
 | **Register a GitHub release** | [GitHub Actions template and setup](../examples/github-actions/README.md) |
 | **Inspect or verify a file** | `fingerprint` and `verify`. [Verification](#verify-a-registered-file) |
-| **Check access and allowance** | `token`, `balance`, `doctor`, and `v2 preflight`. [Preflight and common problems](registration.md#before-you-sign) |
+| **Check access and allowance** | `token`, `balance`, `doctor`, and `preflight`. [Preflight and common problems](registration.md#before-you-sign) |
 
 ## Verify a registered file
 

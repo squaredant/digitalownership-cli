@@ -123,7 +123,7 @@ test("review-registration is read-only and does not require an account credentia
       },
     },
   }), "utf8");
-  const { stdout, stderr } = await execFileAsync(process.execPath, ["bin/digitalownership.js", "v2", "review-registration", preparedPath], {
+  const { stdout, stderr } = await execFileAsync(process.execPath, ["bin/digitalownership.js", "review-registration", preparedPath], {
     cwd: cliRoot,
     env: {
       ...process.env,

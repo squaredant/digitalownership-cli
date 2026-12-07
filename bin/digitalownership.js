@@ -4,20 +4,25 @@ import { access, chmod, copyFile, cp, lstat, mkdir, readFile, readdir, writeFile
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { emailAnchoredRegistryKey, fingerprintFile } from "../lib/fingerprint.js";
+import { fingerprintFile } from "../lib/fingerprint.js";
 import { doctor, verifyFile } from "../lib/verification.js";
-import { getAccount, getBalance, getV2Preflight, getV2Registration, issueAccessToken, registerFile, requestApprovalFile, requestV2AccountApproval, submitV2DeviceAddition, submitV2DeviceRevocation, submitV2Registration, waitForApproval, waitForRegistration, waitForV2Registration } from "../lib/pipeline-api.js";
-import { archiveFileName, writeArchiveReceipt } from "../lib/archive.js";
+import { getAccount, getBalance, getV2Preflight, getV2Registration, issueAccessToken, requestV2AccountApproval, submitV2DeviceAddition, submitV2DeviceRevocation, submitV2Registration, waitForV2Registration } from "../lib/pipeline-api.js";
+import { writeArchiveReceipt } from "../lib/archive.js";
 import { createTimeCapsule } from "../lib/time-capsule.js";
 import { createPublicationManifest } from "../lib/publication-manifest.js";
 import { createDatasetManifest, createLineageTemplate, createRunAttestation, prepareLineage, readProvenanceJson, verifyRunAttestation, writeNewJson } from "../lib/provenance.js";
 import { createAccountApproval, createDeviceAdditionApproval, createDeviceAdditionIntent, createDeviceKey, createDeviceRevocation, createInitialEnrollment, createRegistrationIntent, defaultDeviceFile, DeviceRole, encodeEnrollmentReview, newEnrollmentRequestId, readDeviceStatus } from "../lib/device-key.js";
 
+const registrationCommands = new Set([
+  "preflight", "prepare-registration", "review-registration", "request-approval",
+  "approve-registration", "submit-registration", "archive-registration", "register",
+]);
+
 const HELP = `DigitalOwnership CLI (pre-release)
 
 Usage:
   digitalownership fingerprint <file>
-  digitalownership v2 create-time-capsule <file> --receipt <receipt.json> --out <capsule.zip> [--rpc-url <url>]
+  digitalownership create-time-capsule <file> --receipt <receipt.json> --out <capsule.zip> [--rpc-url <url>]
   digitalownership verify <file> [--email <registration-email>] [--verification-url <url>]
   digitalownership doctor [--verification-url <url>]
   digitalownership token [--pipeline-api-url <url>]
@@ -30,17 +35,15 @@ Usage:
   digitalownership device submit-add <approved-add.json> --account --result-out <added-device-result.json>
   digitalownership device revoke --account --device-address <address> --out <prepared-revoke.json> [--device-file <approval-key-file>]
   digitalownership device submit-revoke <prepared-revoke.json> --account --result-out <revoked-device-result.json>
-  digitalownership v2 prepare-registration <file> --account --out <prepared.json> [--approval-window-seconds <1-604800>] [--device-file <private-key-file>] [--verbose]
-  digitalownership v2 review-registration <prepared.json>
-  digitalownership v2 request-approval <prepared.json> --account
-  digitalownership v2 approve-registration <prepared.json> --account --confirm-sha512 <SHA-512> --out <account-approval.json> [--device-file <approval-key-file>]
-  digitalownership v2 submit-registration <prepared.json> --approval-file <approval.json> --account [--wait] [--file <original-file>] [--archive-dir <private-directory>] [--no-archive --receipt-out <path>] [--out <result.json>] [--verbose]
-  digitalownership v2 archive-registration <original-file> --request-id <completed-request-id> --account [--archive-dir <private-directory>] [--no-archive --receipt-out <path>] [--out <result.json>] [--verbose]
-  digitalownership v2 preflight --account [--device-file <private-key-file> [--role pipeline|delegated]]
-  digitalownership v2 register <file> --account --approval none [--wait] [--device-file <delegated-key-file>] [--archive-dir <private-directory>] [--no-archive --receipt-out <path>] [--out <result.json>] [--verbose]
-  digitalownership register <file> --account --approval none|required [--wait] [--dry-run] [--archive-dir <private-directory>] [--no-archive --receipt-out <path>]
+  digitalownership prepare-registration <file> --account --out <prepared.json> [--approval-window-seconds <1-604800>] [--device-file <private-key-file>] [--verbose]
+  digitalownership review-registration <prepared.json>
+  digitalownership request-approval <prepared.json> --account
+  digitalownership approve-registration <prepared.json> --account --confirm-sha512 <SHA-512> --out <account-approval.json> [--device-file <approval-key-file>]
+  digitalownership submit-registration <prepared.json> --approval-file <approval.json> --account [--wait] [--file <original-file>] [--archive-dir <private-directory>] [--no-archive --receipt-out <path>] [--out <result.json>] [--verbose]
+  digitalownership archive-registration <original-file> --request-id <completed-request-id> --account [--archive-dir <private-directory>] [--no-archive --receipt-out <path>] [--out <result.json>] [--verbose]
+  digitalownership preflight --account [--device-file <private-key-file> [--role pipeline|delegated]]
+  digitalownership register <file> --account --approval none [--wait] [--device-file <delegated-key-file>] [--archive-dir <private-directory>] [--no-archive --receipt-out <path>] [--out <result.json>] [--verbose]
   digitalownership publication manifest --receipt <receipt.json> --archive <registered-file> --url <https-url> --label <label> --publisher <publisher> --out <manifest.json> [--email <public-account-email>] [--published-at <ISO-8601>]
-  digitalownership publication publish <content.json-or-md> --account --url <https-url> --label <label> --publisher <publisher> --approval required --wait --manifest-out <manifest.json> --receipt-dir <private-directory> [--published-at <ISO-8601>]
   digitalownership publication retain --receipt <receipt.json> --file <registered-file> --out <private-copy>
   digitalownership provenance scaffold <empty-directory>
   digitalownership provenance project init <empty-directory> [--kind training-run|software-run] [--created-at <ISO-8601>]
@@ -84,7 +87,7 @@ function parseOptions(args) {
       options[name] = rpc;
       continue;
     }
-    if (!new Set(["email", "verification-url", "pipeline-api-url", "approval", "approval-file", "approval-device-address", "device-address", "role", "account", "dry-run", "no-archive", "receipt-out", "archive-dir", "wait", "verbose", "receipt", "archive", "file", "url", "label", "publisher", "out", "result-out", "manifest-out", "receipt-dir", "published-at", "kind", "created-at", "dataset-id", "template", "base-dir", "lineage", "output", "metrics", "attestation", "attestation-id", "lineage-registry-key", "output-registry-key", "metrics-registry-key", "lineage-receipt", "output-receipt", "metrics-receipt", "device-file", "device-label", "account-url", "request-id", "confirm-sha512"]).has(name)) {
+    if (!new Set(["email", "verification-url", "pipeline-api-url", "approval", "approval-window-seconds", "approval-file", "approval-device-address", "device-address", "role", "account", "dry-run", "no-archive", "receipt-out", "archive-dir", "wait", "verbose", "receipt", "archive", "file", "url", "label", "publisher", "out", "result-out", "published-at", "kind", "created-at", "dataset-id", "template", "base-dir", "lineage", "output", "metrics", "attestation", "attestation-id", "lineage-registry-key", "output-registry-key", "metrics-registry-key", "lineage-receipt", "output-receipt", "metrics-receipt", "device-file", "device-label", "account-url", "request-id", "confirm-sha512"]).has(name)) {
       throw new Error(`Unknown option: ${value}`);
     }
     if (new Set(["account", "dry-run", "no-archive", "wait", "verbose"]).has(name)) {
@@ -317,7 +320,7 @@ async function v2Command(positional, options) {
   if (action === "preflight") {
     const roles = new Map([["pipeline", DeviceRole.PIPELINE], ["delegated", DeviceRole.DELEGATED]]);
     if (!options.account || positional.length !== 1 || (options.role && (!deviceFile || !roles.has(options.role)))) {
-      throw new Error("Usage: digitalownership v2 preflight --account [--device-file <private-key-file> [--role pipeline|delegated]]");
+      throw new Error("Usage: digitalownership preflight --account [--device-file <private-key-file> [--role pipeline|delegated]]");
     }
     const identity = await accountIdentityWithRefresh({ url });
     const preflight = await getV2Preflight({ token: identity.token, url });
@@ -335,8 +338,8 @@ async function v2Command(positional, options) {
     }
     return { ...preflight, ready: preflight.ready && issues.length === 0, issues, device };
   }
-  if (!new Set(["prepare-registration", "review-registration", "request-approval", "approve-registration", "submit-registration", "archive-registration", "register"]).has(action) || positional.length !== 2 || (action !== "review-registration" && !options.account)) {
-    throw new Error("Usage: digitalownership v2 <prepare-registration|review-registration|request-approval|approve-registration|submit-registration|archive-registration|register> <file-or-json> [--account]");
+  if (positional.length !== 2 || (action !== "review-registration" && !options.account)) {
+    throw new Error("Usage: digitalownership <prepare-registration|review-registration|request-approval|approve-registration|submit-registration|archive-registration|register> <file-or-json> [--account]");
   }
   let registryAddress = String(process.env.DIGITALOWNERSHIP_V2_REGISTRY_ADDRESS || "").trim();
   let chainId;
@@ -377,7 +380,7 @@ async function v2Command(positional, options) {
     };
   }
   if (action === "approve-registration" && (!options.out || !options["confirm-sha512"])) {
-    throw new Error("Usage: digitalownership v2 approve-registration <prepared.json> --account --confirm-sha512 <reviewed-SHA-512> --out <account-approval.json> [--device-file <approval-key-file>]");
+    throw new Error("Usage: digitalownership approve-registration <prepared.json> --account --confirm-sha512 <reviewed-SHA-512> --out <account-approval.json> [--device-file <approval-key-file>]");
   }
   identity ||= await accountIdentityWithRefresh({ url });
   if (!identity.email) throw new Error("The authenticated pipeline account has no usable email address.");
@@ -472,7 +475,7 @@ async function v2Command(positional, options) {
     note: "Prepared locally. This does not upload the file, spend a credit, or submit a blockchain transaction.",
   };
   if (action === "prepare-registration") {
-    if (!options.out) throw new Error("Usage: digitalownership v2 prepare-registration <file> --account --out <prepared.json> [--approval-window-seconds <1-604800>] [--device-file <private-key-file>] [--verbose]");
+    if (!options.out) throw new Error("Usage: digitalownership prepare-registration <file> --account --out <prepared.json> [--approval-window-seconds <1-604800>] [--device-file <private-key-file>] [--verbose]");
     if (options.verbose || options.out) return prepared;
     return {
       action: prepared.action,
@@ -498,16 +501,6 @@ function isExpiredTokenError(error) {
   return /invalid or expired/i.test(error?.message || "");
 }
 
-async function requestApprovalWithRefresh(sourcePath, { token, url } = {}) {
-  try {
-    return await requestApprovalFile(sourcePath, { token, url });
-  } catch (error) {
-    if (!isExpiredTokenError(error) || !process.env.DIGITALOWNERSHIP_PIPELINE_CREDENTIAL) throw error;
-    const { accessToken } = await issueAccessToken({ url });
-    return requestApprovalFile(sourcePath, { token: accessToken, url });
-  }
-}
-
 async function accountIdentityWithRefresh({ url } = {}) {
   let token = process.env.DIGITALOWNERSHIP_PIPELINE_TOKEN;
   if (!token && process.env.DIGITALOWNERSHIP_PIPELINE_CREDENTIAL) {
@@ -522,43 +515,6 @@ async function accountIdentityWithRefresh({ url } = {}) {
     const result = await getAccount({ token, url });
     return { email: String(result?.account?.email || "").trim().toLowerCase(), token };
   }
-}
-
-async function registerFileWithRefresh(sourcePath, { approvalMode, dryRun, token, url } = {}) {
-  try {
-    return await registerFile(sourcePath, { approvalMode, dryRun, token, url });
-  } catch (error) {
-    if (!isExpiredTokenError(error) || !process.env.DIGITALOWNERSHIP_PIPELINE_CREDENTIAL) throw error;
-    const refreshedToken = (await issueAccessToken({ url })).accessToken;
-    return registerFile(sourcePath, { approvalMode, dryRun, token: refreshedToken, url });
-  }
-}
-
-function showApproval(approval, label) {
-  if (!approval?.approvalUrl) throw new Error("Pipeline approval did not include an approval URL.");
-  process.stderr.write(`${label}: ${approval.approvalUrl}\n`);
-}
-
-async function registerWithRequiredApproval(sourcePath, { accountEmail, receiptOut, archiveDir, noArchive = false, token, url, label = "Open the browser approval URL" } = {}) {
-  const result = await requestApprovalWithRefresh(sourcePath, { token, url });
-  const approval = result.response.approval;
-  showApproval(approval, label);
-  const approved = await waitForApproval(approval.id, { token, url });
-  if (approved.status !== "approved" || !approved.registrationRequestId) {
-    throw new Error(`Pipeline approval is ${approved.status || "not approved"}.`);
-  }
-  const registration = await waitForRegistration(approved.registrationRequestId, { token, url });
-  if (registration.status !== "completed") throw new Error(registration.error || "Registration failed.");
-  const archive = await writeArchiveReceipt({
-    sourcePath,
-    fingerprint: result.fingerprint,
-    registration,
-    accountEmail,
-    noArchive,
-    receiptOut,
-    archiveDir,
-  });
-  return { ...result, approval: approved, registration, archive };
 }
 
 async function assertNewFile(targetPath, label) {
@@ -595,59 +551,6 @@ async function emitJson(payload, options = {}) {
     resultPath,
     note: "Command result written without overwriting an existing file.",
   })}\n`);
-}
-
-async function publishPublication(contentPath, options, identity) {
-  const { email, token } = identity;
-  const receiptDir = path.resolve(options["receipt-dir"]);
-  const manifestPath = path.resolve(options["manifest-out"]);
-  const archiveDir = path.join(receiptDir, "archive");
-  const recordsDir = path.join(archiveDir, ".DigitalOwnershipRecords");
-  const contentFingerprint = await fingerprintFile(contentPath);
-  const contentArchiveName = archiveFileName(contentPath, contentFingerprint, emailAnchoredRegistryKey(contentFingerprint.documentFingerprint, email));
-  const contentArchivePath = path.join(archiveDir, contentArchiveName);
-  const contentReceiptPath = path.join(recordsDir, `${contentArchiveName}.digitalownership.json`);
-  await mkdir(receiptDir, { recursive: true });
-  await mkdir(archiveDir, { recursive: true });
-  await mkdir(path.dirname(manifestPath), { recursive: true });
-  await assertNewFile(contentArchivePath, "content archive");
-  await assertNewFile(contentReceiptPath, "content receipt");
-  await assertNewFile(manifestPath, "manifest");
-
-  const content = await registerWithRequiredApproval(contentPath, {
-    accountEmail: email,
-    archiveDir,
-    token,
-    url: options["pipeline-api-url"],
-    label: "Approve canonical content registration",
-  });
-  const manifest = createPublicationManifest({
-    receipt: content.archive.receipt,
-    archiveFingerprint: await fingerprintFile(content.archive.archivePath),
-    url: options.url,
-    label: options.label,
-    publisher: options.publisher,
-    email,
-    publishedAt: options["published-at"],
-  });
-  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
-  const manifestFingerprint = await fingerprintFile(manifestPath);
-  const manifestArchiveName = archiveFileName(manifestPath, manifestFingerprint, emailAnchoredRegistryKey(manifestFingerprint.documentFingerprint, email));
-  const manifestArchivePath = path.join(archiveDir, manifestArchiveName);
-  const manifestReceiptPath = path.join(recordsDir, `${manifestArchiveName}.digitalownership.json`);
-  await assertNewFile(manifestArchivePath, "manifest archive");
-  await assertNewFile(manifestReceiptPath, "manifest receipt");
-  const manifestRegistration = await registerWithRequiredApproval(manifestPath, {
-    accountEmail: email,
-    archiveDir,
-    token,
-    url: options["pipeline-api-url"],
-    label: "Approve publication manifest registration",
-  });
-  return {
-    content: { path: path.resolve(contentPath), receiptPath: contentReceiptPath, registration: content.registration },
-    manifest: { path: manifestPath, receiptPath: manifestReceiptPath, registration: manifestRegistration.registration },
-  };
 }
 
 async function retainPublicationFile(options) {
@@ -896,17 +799,24 @@ async function main() {
     return;
   }
 
-  if (command === "v2") {
-    if (positional[0] === "create-time-capsule") {
-      if (positional.length !== 2) throw new Error("Provide exactly one registered file for create-time-capsule.");
-      if (options.out) await assertNewFile(path.resolve(options.out), "time capsule");
-      await emitJson({ ok: true, v2: await createTimeCapsule(positional[1], options) }, { ...options, out: undefined });
-      return;
+  if (command === "create-time-capsule") {
+    if (positional.length !== 1) throw new Error("Provide exactly one registered file for create-time-capsule.");
+    if (options.out) await assertNewFile(path.resolve(options.out), "time capsule");
+    await emitJson({ ok: true, v2: await createTimeCapsule(positional[0], options) }, { ...options, out: undefined });
+    return;
+  }
+
+  if (registrationCommands.has(command)) {
+    if (command === "register" && options.email) {
+      throw new Error("--email is not used for account registration. The authenticated pipeline account supplies the private receipt email.");
     }
-    const artifactActions = new Set(["prepare-registration", "approve-registration"]);
-    if (artifactActions.has(positional[0]) && options.out) await assertNewFile(path.resolve(options.out), "workflow artifact");
-    const v2 = await v2Command(positional, options);
-    if (artifactActions.has(positional[0])) {
+    if (command === "register" && (options.approval !== "none" || options["dry-run"])) {
+      throw new Error("Use register --account --approval none for a Delegated device. For reviewed registrations, use prepare-registration.");
+    }
+    const writesArtifact = command === "prepare-registration" || command === "approve-registration";
+    if (writesArtifact && options.out) await assertNewFile(path.resolve(options.out), "workflow artifact");
+    const v2 = await v2Command([command, ...positional], options);
+    if (writesArtifact) {
       const artifactPath = await writeWorkflowArtifact(options.out, { ok: true, v2 }, "workflow artifact");
       await emitJson({ ok: true, v2: { action: v2.action, artifactPath, note: "Workflow artifact written without overwriting an existing file." } }, options);
       return;
@@ -921,20 +831,6 @@ async function main() {
         throw new Error("Usage: digitalownership publication retain --receipt <receipt.json> --file <registered-file> --out <private-copy>");
       }
       await emitJson({ ok: true, retained: await retainPublicationFile(options) }, options);
-      return;
-    }
-    if (positional[0] === "publish") {
-      if (positional.length !== 2 || !options.account || options.approval !== "required" || !options.wait) {
-        throw new Error("Usage: digitalownership publication publish <content.json-or-md> --account --url <https-url> --label <label> --publisher <publisher> --approval required --wait --manifest-out <manifest.json> --receipt-dir <private-directory>");
-      }
-      if (options.email) throw new Error("--email is not used for account registration. The authenticated pipeline account supplies the private receipt email.");
-      for (const name of ["url", "label", "publisher", "manifest-out", "receipt-dir"]) {
-        if (!options[name]?.trim()) throw new Error(`--${name} is required for publication publish.`);
-      }
-      const identity = await accountIdentityWithRefresh({ url: options["pipeline-api-url"] });
-      if (!identity.email) throw new Error("The authenticated pipeline account has no usable email address.");
-      const result = await publishPublication(positional[1], options, identity);
-      await emitJson({ ok: true, publication: result }, options);
       return;
     }
     if (positional.length !== 1 || positional[0] !== "manifest") {
@@ -994,62 +890,6 @@ async function main() {
   if (command === "balance") {
     if (positional.length) throw new Error("Usage: digitalownership balance [--pipeline-api-url <url>]");
     await emitJson({ ok: true, ...(await getBalance({ url: options["pipeline-api-url"] })) }, options);
-    return;
-  }
-  if (command === "register") {
-    if (positional.length !== 1 || !options.account) {
-      throw new Error("Usage: digitalownership register <file> --account --approval none|required [--wait] [--dry-run] [--archive-dir <private-directory>] [--no-archive --receipt-out <path>]");
-    }
-    if (options.email) throw new Error("--email is not used for account registration. The authenticated pipeline account supplies the private receipt email.");
-    if (options["no-archive"] && !options["receipt-out"]) {
-      throw new Error("--no-archive requires --receipt-out <path> so the registration receipt is retained.");
-    }
-    if (options["no-archive"] && options["archive-dir"]) {
-      throw new Error("--archive-dir cannot be used with --no-archive.");
-    }
-    if (options.approval === "required") {
-      if (options["dry-run"]) throw new Error("--dry-run is available only with --approval none.");
-      const identity = await accountIdentityWithRefresh({ url: options["pipeline-api-url"] });
-      if (!identity.email) throw new Error("The authenticated pipeline account has no usable email address.");
-      const result = await requestApprovalWithRefresh(positional[0], { token: identity.token, url: options["pipeline-api-url"] });
-      const approval = result.response.approval;
-      if (!options.wait) {
-        await emitJson({ ok: true, ...result, approval }, options);
-        return;
-      }
-      showApproval(approval, "Open the browser approval URL");
-      const approved = await waitForApproval(approval.id, { token: identity.token, url: options["pipeline-api-url"] });
-      if (approved.status !== "approved" || !approved.registrationRequestId) throw new Error(`Pipeline approval is ${approved.status || "not approved"}.`);
-      const registration = await waitForRegistration(approved.registrationRequestId, { token: identity.token, url: options["pipeline-api-url"] });
-      if (registration.status !== "completed") throw new Error(registration.error || "Registration failed.");
-      const archive = await writeArchiveReceipt({ sourcePath: positional[0], fingerprint: result.fingerprint, registration, accountEmail: identity.email, noArchive: Boolean(options["no-archive"]), receiptOut: options["receipt-out"], archiveDir: options["archive-dir"] });
-      await emitJson({ ok: true, ...result, approval: approved, registration, archive }, options);
-      return;
-    }
-    const identity = options["dry-run"] ? null : await accountIdentityWithRefresh({ url: options["pipeline-api-url"] });
-    if (identity && !identity.email) throw new Error("The authenticated pipeline account has no usable email address.");
-    const result = await registerFileWithRefresh(positional[0], {
-      approvalMode: options.approval,
-      dryRun: Boolean(options["dry-run"]),
-      token: identity?.token,
-      url: options["pipeline-api-url"],
-    });
-    if (options["dry-run"]) {
-      await emitJson({ ok: true, ...result }, options);
-      return;
-    }
-    const registration = await waitForRegistration(result.response.registration.id, { token: identity.token, url: options["pipeline-api-url"] });
-    if (registration.status !== "completed") throw new Error(registration.error || "Registration failed.");
-    const archive = await writeArchiveReceipt({
-      sourcePath: positional[0],
-      fingerprint: result.fingerprint,
-      registration,
-      accountEmail: identity.email,
-      noArchive: Boolean(options["no-archive"]),
-      receiptOut: options["receipt-out"],
-      archiveDir: options["archive-dir"],
-    });
-    await emitJson({ ok: true, ...result, registration, archive }, options);
     return;
   }
   throw new Error(`Unknown command: ${command}`);

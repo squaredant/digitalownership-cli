@@ -54,7 +54,7 @@ Once the model exists, create `training-v1.run-attestation.json` with
 
 To turn the fixture into timestamped evidence, register selected input
 artifacts, the lineage declaration, the final model, and the completed
-attestation using `digitalownership v2 register ... --account`. Store each
+attestation using `digitalownership register ... --account`. Store each
 resulting receipt in a private evidence directory. See the
 [workflow](../../docs/model-provenance.md).
 

@@ -58,7 +58,11 @@ jobs:
         run: |
           npm ci --prefix digitalownership-source
           echo "DIGITALOWNERSHIP_CLI=$GITHUB_WORKSPACE/digitalownership-source/bin/digitalownership.js" >> "$GITHUB_ENV"
-          node "$GITHUB_WORKSPACE/digitalownership-source/bin/digitalownership.js" --help
+          cli_help="$(node "$GITHUB_WORKSPACE/digitalownership-source/bin/digitalownership.js" --help)"
+          if [[ "$cli_help" != *"digitalownership register <file>"* || "$cli_help" != *"digitalownership create-time-capsule <file>"* ]]; then
+            echo "::error::Pin a CLI commit that supports top-level register and create-time-capsule commands."
+            exit 1
+          fi
 
       - name: Restore the encrypted Delegated device key
         env:
@@ -93,7 +97,7 @@ jobs:
           DIGITALOWNERSHIP_V2_REGISTRY_ADDRESS: ${{ vars.DIGITALOWNERSHIP_V2_REGISTRY_ADDRESS }}
           DIGITALOWNERSHIP_V2_RPC_URL: ${{ vars.DIGITALOWNERSHIP_V2_RPC_URL }}
         run: |
-          node "$DIGITALOWNERSHIP_CLI" v2 register "$ARCHIVE_PATH" --account \
+          node "$DIGITALOWNERSHIP_CLI" register "$ARCHIVE_PATH" --account \
             --approval none --wait \
             --device-file "$DEVICE_FILE" \
             --no-archive --receipt-out "$RECEIPT_PATH" \
@@ -104,7 +108,7 @@ jobs:
           DIGITALOWNERSHIP_V2_ACCOUNT_KEY_DIRECTORY_ADDRESS: ${{ vars.DIGITALOWNERSHIP_V2_ACCOUNT_KEY_DIRECTORY_ADDRESS }}
           DIGITALOWNERSHIP_V2_RPC_URL: ${{ vars.DIGITALOWNERSHIP_V2_RPC_URL }}
         run: |
-          node "$DIGITALOWNERSHIP_CLI" v2 create-time-capsule "$ARCHIVE_PATH" \
+          node "$DIGITALOWNERSHIP_CLI" create-time-capsule "$ARCHIVE_PATH" \
             --receipt "$RECEIPT_PATH" --out evidence/release.time-capsule.zip
 
       - name: Retain the time capsule
