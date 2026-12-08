@@ -49,7 +49,7 @@ Paste the clipboard into the device key secret below, then clear it. Base64 pack
 
 | Environment variable | Value |
 | --- | --- |
-| `DIGITALOWNERSHIP_CLI_REF` | Full 40-character commit SHA from the public `squaredant/digitalownership-cli` repository. Use a reviewed commit whose CLI help lists `digitalownership register` and `digitalownership create-time-capsule` as top-level commands. |
+| `DIGITALOWNERSHIP_CLI_REF` | Full 40-character commit SHA from the public `squaredant/digitalownership-cli` repository. For the staging pilot template use `6c25821bb60618d9b19260d90b9485fd8c2506be`. When updating the pin, use a reviewed commit whose CLI help lists `digitalownership register` and `digitalownership create-time-capsule` as top-level commands. |
 | `DIGITALOWNERSHIP_PIPELINE_API_URL` | `https://stagingdigitalownership.squaredant.com/api/credit/api/v1` for staging |
 | `DIGITALOWNERSHIP_V2_CHAIN_ID` | `chainId` returned by preflight |
 | `DIGITALOWNERSHIP_V2_ACCOUNT_KEY_DIRECTORY_ADDRESS` | `directoryAddress` returned by preflight |

@@ -265,12 +265,11 @@ that an inactive Approval device could never approve.
 ## Device setup options and limits
 
 Most accounts activate their first Approval device in the browser. To create
-a first Approval key on a CLI host after business review, set the staging
-account URL when applicable and configure the Directory and chain ID from
+a first Approval key on a CLI host after business review, configure the
+Directory and chain ID from
 the [CLI setup](cli-manual.md#install-and-connect):
 
 ```bash
-export DIGITALOWNERSHIP_ACCOUNT_URL='https://stagingdigitalownership.squaredant.com/account'
 digitalownership device create --device-file "$HOME/.digitalownership/approval-device.json"
 digitalownership device enroll --account --device-file "$HOME/.digitalownership/approval-device.json"
 ```

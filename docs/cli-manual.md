@@ -18,8 +18,8 @@ Example private `.env` for staging. Add the file to `.gitignore` before putting 
 
 ```dotenv
 DIGITALOWNERSHIP_PIPELINE_CREDENTIAL='do_pi_...'
-DIGITALOWNERSHIP_PIPELINE_API_URL='https://stagingdigitalownership.squaredant.com/api/credit/api/v1'
-DIGITALOWNERSHIP_V2_RPC_URL='https://sepolia-rollup.arbitrum.io/rpc'
+DIGITALOWNERSHIP_PIPELINE_API_URL='https://digitalownership.squaredant.com/api/credit/api/v1'
+DIGITALOWNERSHIP_V2_RPC_URL='https://arb1.arbitrum.io/rpc'
 ```
 
 ```bash
@@ -28,6 +28,10 @@ source .env
 set +a
 digitalownership preflight --account
 ```
+
+Production preflight should report chain ID `42161` (Arbitrum One) and
+the addresses in the [production deployment manifest](https://github.com/squaredant/digitalownership-contracts/blob/367e078b54dc9894d5a564505a6532c08edd5621/deployments/arbitrum-one.json).
+Use a credential issued by the same service you are connecting to.
 
 Copy `chainId`, `directoryAddress`, and `registryAddress` into the variables below when a command requires a fixed target. Check the addresses again after a contract cutover.
 
