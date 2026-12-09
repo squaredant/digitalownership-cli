@@ -27,7 +27,24 @@ An encrypted browser backup restores the same key in a browser. To add a separat
 
 ## 2. Create and authorize another device
 
-On the host that will hold the new key, [configure the CLI](cli-manual.md#install-and-connect), including the current Directory and chain ID for device commands. Set `DIGITALOWNERSHIP_DEVICE_PASSPHRASE` privately to a new passphrase.
+On the host that will hold the new key, [configure the CLI](cli-manual.md#install-and-connect), including the current Directory and chain ID for device commands.
+
+Before creating the device, choose a unique passphrase of at least 12 characters.
+`DIGITALOWNERSHIP_DEVICE_PASSPHRASE` tells the CLI which passphrase to use
+to encrypt the new local device key. Use the same passphrase when that key
+needs to sign later. Store it separately from the encrypted key file.
+
+In Bash or Zsh, enter the passphrase without displaying it or putting it in
+your shell history:
+
+```bash
+printf 'New device passphrase: '
+IFS= read -rs DIGITALOWNERSHIP_DEVICE_PASSPHRASE
+printf '\n'
+export DIGITALOWNERSHIP_DEVICE_PASSPHRASE
+```
+
+Then create the key and prepare its authorization request in the same terminal.
 
 ```bash
 ROLE=pipeline   # Use delegated for unattended CI, or approval for a second Approval key.

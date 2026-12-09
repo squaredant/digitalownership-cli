@@ -4,7 +4,7 @@ Register files from your terminal or CI workflow and retain independently verifi
 
 ## 1. Install and connect
 
-[Install the CLI and connect your account](docs/cli-manual.md#install-and-connect).
+[Install the CLI and connect your account](docs/cli-manual.md#install-and-connect) · [Uninstall the CLI](docs/cli-manual.md#uninstall-the-cli)
 
 ## 2. Authorize a registration device
 

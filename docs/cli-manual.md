@@ -14,7 +14,7 @@ digitalownership --help
 
 Complete business onboarding and [activate the browser Approval device](v2-device-signing.md#1-activate-the-first-approval-device-in-the-browser). Under **Developer tools** in your account, create a pipeline integration. Keep the issued credential in a private environment file or secret store.
 
-Example private `.env` for staging. Add the file to `.gitignore` before putting credentials in it.
+Example private `.env` for production. Add the file to `.gitignore` before putting credentials in it.
 
 ```dotenv
 DIGITALOWNERSHIP_PIPELINE_CREDENTIAL='do_pi_...'
@@ -27,6 +27,21 @@ set -a
 source .env
 set +a
 digitalownership preflight --account
+```
+
+With `DIGITALOWNERSHIP_PIPELINE_CREDENTIAL` exported, preflight obtains a
+five-minute access token automatically if `DIGITALOWNERSHIP_PIPELINE_TOKEN`
+is empty or unset. The token is used by that CLI process.
+
+To create and reuse a token explicitly, run these commands after loading
+your environment and before running preflight. This example uses `jq`.
+
+```bash
+if token="$(digitalownership token | jq -er '.accessToken')"; then
+  export DIGITALOWNERSHIP_PIPELINE_TOKEN="$token"
+  unset token
+  digitalownership preflight --account
+fi
 ```
 
 Production preflight should report chain ID `42161` (Arbitrum One) and
@@ -49,6 +64,20 @@ export DIGITALOWNERSHIP_V2_REGISTRY_ADDRESS='<registryAddress>'
 | `review-registration`, `request-approval`, `approve-registration`, `submit-registration`, `archive-registration` | Use both addresses and the chain ID. |
 | `verify` for direct verification | Use both addresses, chain ID and RPC URL from the original registration. |
 | `create-time-capsule` | Reads the addresses from the receipt. An older receipt missing the Directory needs its original Directory address supplied in the environment. |
+
+## Uninstall the CLI
+
+Run this in the same Node.js environment you used to install or link the CLI.
+
+```bash
+npm uninstall -g @squaredant/digitalownership-cli
+command -v digitalownership
+```
+
+The npm package is named `@squaredant/digitalownership-cli`. Its command is
+`digitalownership`. If the last command prints no path, the CLI is off your
+current PATH. Uninstalling leaves your checkout, device files, and evidence
+archives in place.
 
 ## Pick a task
 
