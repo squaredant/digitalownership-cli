@@ -117,6 +117,8 @@ digitalownership create-time-capsule ./report.pdf \
 
 Use an RPC URL for the receipt's network in `DIGITALOWNERSHIP_V2_RPC_URL` or pass `--rpc-url`. If an older receipt omits the Directory, supply its original Directory in `DIGITALOWNERSHIP_V2_ACCOUNT_KEY_DIRECTORY_ADDRESS`. Keep the ZIP private when the file or registration email is sensitive. Extract it and follow its README for independent verification.
 
+For a run attestation, [export a provenance time capsule](model-provenance.md#export-a-provenance-time-capsule) to also include the files a reviewer needs for local provenance verification.
+
 ## Troubleshoot
 
 - **Request expired.** Prepare and approve a fresh request. Check the displayed deadline before sending a request for review.

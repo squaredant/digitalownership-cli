@@ -22,7 +22,7 @@ const HELP = `DigitalOwnership CLI (pre-release)
 
 Usage:
   digitalownership fingerprint <file>
-  digitalownership create-time-capsule <file> --receipt <receipt.json> --out <capsule.zip> [--rpc-url <url>]
+  digitalownership create-time-capsule <file> --receipt <receipt.json> --out <capsule.zip> [--rpc-url <url>] [--include-provenance [--base-dir <directory>] [--provenance-receipt <receipt.json>]...]
   digitalownership verify <file> [--email <registration-email>] [--verification-url <url>]
   digitalownership doctor [--verification-url <url>]
   digitalownership token [--pipeline-api-url <url>]
@@ -87,6 +87,12 @@ function parseOptions(args) {
       options[name] = rpc;
       continue;
     }
+    if (name === "provenance-receipt") {
+      const receipt = args[++index];
+      if (!receipt || receipt.startsWith("--")) throw new Error("Missing value for --provenance-receipt.");
+      (options.provenanceReceipts ??= []).push(receipt);
+      continue;
+    }
     if (name === "output-receipt") {
       const pair = args[++index];
       const equals = pair?.indexOf("=") ?? -1;
@@ -99,10 +105,10 @@ function parseOptions(args) {
       options.outputReceipts.set(outputName, pair.slice(equals + 1));
       continue;
     }
-    if (!new Set(["email", "verification-url", "pipeline-api-url", "approval", "approval-window-seconds", "approval-file", "approval-device-address", "device-address", "role", "account", "dry-run", "no-archive", "receipt-out", "archive-dir", "wait", "verbose", "receipt", "archive", "file", "url", "label", "publisher", "out", "result-out", "published-at", "kind", "created-at", "dataset-id", "template", "base-dir", "lineage", "attestation", "attestation-id", "lineage-registry-key", "lineage-receipt", "device-file", "device-label", "account-url", "request-id", "confirm-sha512"]).has(name)) {
+    if (!new Set(["include-provenance", "email", "verification-url", "pipeline-api-url", "approval", "approval-window-seconds", "approval-file", "approval-device-address", "device-address", "role", "account", "dry-run", "no-archive", "receipt-out", "archive-dir", "wait", "verbose", "receipt", "archive", "file", "url", "label", "publisher", "out", "result-out", "published-at", "kind", "created-at", "dataset-id", "template", "base-dir", "lineage", "attestation", "attestation-id", "lineage-registry-key", "lineage-receipt", "device-file", "device-label", "account-url", "request-id", "confirm-sha512"]).has(name)) {
       throw new Error(`Unknown option: ${value}`);
     }
-    if (new Set(["account", "dry-run", "no-archive", "wait", "verbose"]).has(name)) {
+    if (new Set(["include-provenance", "account", "dry-run", "no-archive", "wait", "verbose"]).has(name)) {
       options[name] = true;
       continue;
     }

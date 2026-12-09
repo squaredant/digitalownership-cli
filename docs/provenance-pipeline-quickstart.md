@@ -74,9 +74,17 @@ listed in `declaredOutputs`.
 
 ## 6. Register the outputs and attest the run
 
-The example uses the output named `result` at `out/output.json`. Substitute
-your own output names and paths. Repeat `--output-receipt name=path` for each
-output you register separately.
+In `--output-receipt name=path`, use the exact key under `declaredOutputs`
+in your lineage for `name`. For `path`, use the receipt JSON produced when
+you registered that output file.
+
+The software-run template declares `result`, so the example below uses
+`--output-receipt result=evidence/receipts/output.digitalownership.json`.
+If your lineage declares `model` instead, use
+`--output-receipt model=evidence/receipts/model.digitalownership.json`
+with the receipt for that model. Repeat the option for each separately
+registered output. Every declared output is fingerprinted during attestation,
+even if you supply no receipt for it.
 
 ```bash
 digitalownership register out/output.json --account --approval none --wait \
@@ -123,6 +131,8 @@ digitalownership create-time-capsule evidence/run.attestation.json \
 Repeat with the matching file and receipt to package other registrations.
 Keep the project inputs, outputs, manifests, and receipts together so you can
 rerun local provenance verification. A time capsule packages one registration
-at a time. See [Retain evidence](registration.md#retain-evidence) for RPC setup.
+at a time by default. To share a complete run with a reviewer, use
+[`--include-provenance`](model-provenance.md#export-a-provenance-time-capsule).
+See [Retain evidence](registration.md#retain-evidence) for RPC setup.
 
 See the [provenance manual](model-provenance.md) for templates, multiple source files, sample scaffolding, and schema details.

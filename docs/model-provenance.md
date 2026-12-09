@@ -231,6 +231,39 @@ digitalownership provenance verify --base-dir . \
 
 Then verify registered files through the normal V2 CLI verifier or the direct RPC verifier. Retain the original input manifest, lineage, outputs, attestation, and every receipt together. The receipt records the V2 registry key, transaction, signing device, and authorization path; it is not a substitute for the original file it fingerprints.
 
+## Export a provenance time capsule
+
+After registering the attestation, run this from the project root. Set
+`DIGITALOWNERSHIP_V2_RPC_URL` for the network used by your receipts, or
+supply `--rpc-url`.
+
+```bash
+digitalownership create-time-capsule evidence/run.attestation.json \
+  --receipt evidence/receipts/attestation.digitalownership.json \
+  --include-provenance --base-dir . \
+  --provenance-receipt evidence/receipts/dataset.digitalownership.json \
+  --provenance-receipt evidence/receipts/lineage.digitalownership.json \
+  --provenance-receipt evidence/receipts/output.digitalownership.json \
+  --out evidence/run.time-capsule.zip
+```
+
+Supply one optional `--provenance-receipt` per additional registration you
+want checked. Use the receipts you actually produced. The CLI checks that
+each receipt matches a bundled file and confirms its registration via RPC.
+If the lineage or attestation references a registry key and you omit its
+receipt, the bundle lists that registration as missing a receipt.
+
+The capsule preserves the relative paths of declared inputs and outputs,
+including files listed in dataset manifests. To include a document, declare
+it under `artifacts` before preparing the lineage, or under `declaredOutputs`
+if the run produces it. Share the ZIP only with reviewers authorized to see
+the files and registration details inside.
+
+The included README gives reviewers separate commands for local provenance
+verification and direct on-chain verification. The local check uses the
+bundled verifier and requires Node.js and its npm dependencies. Both checks
+can run without the DigitalOwnership API.
+
 ## Reference: schemas and commands
 
 | Record | Schema | Created by |
