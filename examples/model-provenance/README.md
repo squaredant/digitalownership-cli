@@ -77,8 +77,10 @@ digitalownership provenance verify --base-dir . \
   --attestation evidence/training-v1.run-attestation.json
 ```
 
-Then create your own dataset manifest, lineage declaration, and attestation in
-that workspace with the production `digitalownership provenance` commands.
-Register the resulting evidence through V2 only after local verification
-passes. The full registration and tamper-test sequence is in the
-[V2 beta acceptance plan](../../../docs/v2-beta-acceptance-test-plan.md#4c-run-provenance-workflow--cli-test).
+Follow the [Provenance pipeline quick start](../../docs/provenance-pipeline-quickstart.md)
+to create and register your own dataset manifest, lineage declaration, outputs,
+and attestation in that workspace.
+
+To test that verification detects changes, add a temporary file under the
+declared dataset root and rerun `provenance verify`. Expect it to fail.
+Remove the file and verify again.

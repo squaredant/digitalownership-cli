@@ -5,13 +5,15 @@ Create tamper-evident evidence for model development, AI pipelines, and software
 ```mermaid
 flowchart LR
     A[Inventory data] --> M[Dataset manifest]
-    M --> L[Prepare and register lineage]
+    M --> D[Register dataset manifest]
+    D --> L[Prepare and register lineage]
     C[Code, config and environment] --> L
-    L --> R[Run your software]
+    L --> R[Run the command from the lineage]
     R --> O[Register output]
     L --> T[Attest the run]
     O --> T
-    T --> V[Register attestation and verify]
+    T --> S[Register attestation]
+    S --> V[Verify and retain evidence]
 ```
 
 ## 1. Set up a registration device
@@ -38,7 +40,7 @@ Add your files before preparing lineage:
 
 Open `evidence/software-run.template.json`. Edit the artifact paths and the run command, source revision, parameters, and planned output path. Declare each relevant source file in `artifacts`. The planned output can still be missing at this stage. For a model, initialize with `--kind training-run` and edit `evidence/training.template.json` instead.
 
-## 3. Inventory the inputs and register the lineage
+## 3. Inventory the inputs and register the dataset manifest
 
 The dataset manifest lists every file below `data/`. Verification detects additions, deletions, and changed bytes there.
 
@@ -51,6 +53,8 @@ digitalownership register evidence/input-data-v1.dataset-manifest.json --account
   --no-archive --receipt-out evidence/receipts/dataset.digitalownership.json
 ```
 
+## 4. Prepare and register the lineage
+
 In `evidence/software-run.template.json`, set the dataset manifest entry’s `registryKey` to the full key from the dataset receipt, including `0x`, in double quotes. Leave `"registryKey": null` for any artifact you did not separately register. Prepare and register the lineage **before you run the project**.
 
 ```bash
@@ -62,9 +66,17 @@ digitalownership register evidence/run.lineage.json --account \
   --no-archive --receipt-out evidence/receipts/lineage.digitalownership.json
 ```
 
-## 4. Run, register the output, and attest
+## 5. Run the command from your run lineage
 
-Run your own command and check that it creates every file listed in `declaredOutputs`. The example below uses the output named `result` at `out/output.json`. Use your actual output names and paths. Repeat `--output-receipt name=path` for each output you register separately.
+Open `evidence/run.lineage.json` and run the command recorded in
+`run.command` from the project folder. Check that it creates every file
+listed in `declaredOutputs`.
+
+## 6. Register the outputs and attest the run
+
+The example uses the output named `result` at `out/output.json`. Substitute
+your own output names and paths. Repeat `--output-receipt name=path` for each
+output you register separately.
 
 ```bash
 digitalownership register out/output.json --account --approval none --wait \
@@ -85,8 +97,32 @@ digitalownership register evidence/run.attestation.json --account --approval non
 
 For browser-approved Pipeline registrations, [write only the receipt](registration.md#write-only-the-receipt-after-browser-approval) with `archive-registration --no-archive --receipt-out` when the exact file already lives in your project.
 
-## 5. Verify and retain
+## 7. Verify and retain
 
-Keep the project files with the manifests and receipts. Local provenance verification checks the declared file relationships and fingerprints. Verify each registered file against the registry with `digitalownership verify <file> --email <registration-email>`. Keep the receipt or create a [time capsule](registration.md#retain-evidence) to preserve the exact verification inputs.
+Run local verification again against the files you plan to retain, then
+check the registered files against the registry. Set `ACCOUNT_EMAIL` to the email of the
+DigitalOwnership account that registered them.
+
+```bash
+digitalownership provenance verify --base-dir . \
+  --attestation evidence/run.attestation.json
+
+digitalownership verify evidence/run.attestation.json --email "$ACCOUNT_EMAIL"
+```
+
+Replace the attestation path in the second command to verify the dataset
+manifest, lineage, and each registered output. To package the attestation
+with its receipt and a standalone verifier, run:
+
+```bash
+digitalownership create-time-capsule evidence/run.attestation.json \
+  --receipt evidence/receipts/attestation.digitalownership.json \
+  --out evidence/run.attestation.time-capsule.zip
+```
+
+Repeat with the matching file and receipt to package other registrations.
+Keep the project inputs, outputs, manifests, and receipts together so you can
+rerun local provenance verification. A time capsule packages one registration
+at a time. See [Retain evidence](registration.md#retain-evidence) for RPC setup.
 
 See the [provenance manual](model-provenance.md) for templates, multiple source files, sample scaffolding, and schema details.

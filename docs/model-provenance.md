@@ -88,23 +88,36 @@ checked again by `attest` and later by `verify`. Files in `src/`, `docs/`, or
 any other directory are not covered merely because they exist there: declare
 every file that matters to the run.
 
-Set the real paths, `purpose`, `run.command`, parameters, and `declaredOutputs`. `account.expectedAccountEmail`, if used, is private local metadata; the CLI normalizes it to lowercase but does not send it on-chain. A V2 `registryKey` is independently searchable, but it identifies the account only through its on-chain `emailClaimHash`, never through a public email address. A verifier can hash the expected email locally and compare that claim hash with the registry record.
+Set the real paths, `purpose`, `run.command`, parameters, and `declaredOutputs`.
+
+`provenance init` and `provenance project init` leave the optional `account`
+section out of the generated template. If you want to record the expected
+registration account in the lineage, add this top-level entry next to
+`purpose` or `artifacts` in your editable template before running
+`provenance prepare`:
+
+```json
+{
+  "account": {
+    "expectedAccountEmail": "your-account@example.com"
+  }
+}
+```
+
+`prepare` copies the address into the lineage JSON in lowercase when you
+supply it. If you omit the entry, the lineage omits it too. Anyone who can
+read the lineage JSON can see the address. `attest` and `verify` do not use
+it to check the registration account. For an independent check, use the
+artifact's registry key to look up its registration and compare the on-chain
+`emailClaimHash` with the claim hash derived locally from the expected email.
 
 If the source is committed to Git, record its commit ID in
 `run.sourceRevision`. If there is no Git commit yet, omit that field. The
 CLI still fingerprints each file declared in `artifacts`.
 
-For a run with multiple commands, record the full command sequence as one
-JSON string and run it from the project folder yourself. For example:
-
-```json
-{
-  "command": "Rscript environment/install.R && Rscript train_and_validate.R \"config/config.R\""
-}
-```
-
-Declare both scripts and the configuration file as artifacts if you want
-verification to check each file.
+If your run uses several commands, you can record the sequence as one JSON
+string in `run.command`. Run the commands yourself and list the scripts and
+configuration files you want verified under `artifacts`.
 
 Every declared artifact includes `registryKey`. Set it to `null` when the
 artifact is covered only by the lineage declaration; replace it with its
@@ -237,6 +250,6 @@ Then verify registered files through the normal V2 CLI verifier or the direct RP
 | `run` | Declared command, source revision, and non-secret parameters; it is a claim, not proof of execution. |
 | `lineage` | Fingerprint and optional V2 registry key of the pre-run lineage declaration. |
 | `outputs.<name>` | Fingerprint and optional registry key of the completed file. |
-| `account.expectedAccountEmail` | Optional lowercase local metadata. It is not stored on-chain; a verifier may hash it locally and compare the result with the V2 registration's on-chain `emailClaimHash`. |
+| `account.expectedAccountEmail` | Optional template entry copied into the lineage JSON in lowercase by `prepare`. Local provenance verification does not check it against on-chain records. |
 
 For a whole Git source state rather than selected source files, teams may declare a deterministic source archive as one `source` artifact. That is an advanced policy choice, not part of the quick start; the ordinary workflow covers only the explicitly declared source artifacts.
