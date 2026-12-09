@@ -68,7 +68,7 @@ confirmed the derived registry key on-chain.
 | `accountEpoch` | Account key-history epoch recorded with the registration. |
 | `authorizationMode` | `account-approved` for a Pipeline registration signed by a distinct Approval device, or `delegated` for deliberate unattended automation. |
 | `authorizationDeviceAddress` | Public Pipeline or Delegated device address that signed the registration. |
-| `authorizationDeviceRole` | `pipeline` or `delegated`, matching the authorization mode used for this registration. |
+| `authorizationDeviceRole` | `pipeline` (Directory role `2`) or `delegated` (Directory role `3`), matching the authorization mode used for this registration. |
 | `approvalDeviceAddress` | Public distinct Approval device address that signed this exact `account-approved` registration. It is not used for a Delegated registration. |
 | `deviceLifecycleApprovalDeviceAddress` | Optional public Approval device that added the registration-signing device to the account-key directory. This is device-lifecycle authorization, not a second per-file signature. It is unavailable for an initial/bootstrap or recovery key and when its `KeyAdded` event is outside the configured lookup range. |
 | `deviceLifecycleTransactionHash` | Transaction containing the lifecycle event when it was found. |
@@ -119,7 +119,7 @@ and the [archived publisher workflow](../archive/web-publication/workflow.md).
 | `registrationMethod` | Registration path: `v2_account_approved` for a Pipeline registration approved by a separate Approval device, or `v2_delegated_device` for intentional unattended V2 automation. |
 | `authorizationMode` | Optional V2 authorization class: `account-approved` or `delegated`. |
 | `authorizationDeviceAddress` | V2 public address that authorized the registration: the Pipeline device for `account-approved`, or the Delegated device for `delegated`. This is the clearest audit field for the file-signing device. |
-| `authorizationDeviceRole` | V2 role of `authorizationDeviceAddress`: `pipeline` or `delegated`. |
+| `authorizationDeviceRole` | Role of `authorizationDeviceAddress`. The receipt uses `pipeline` (Directory role `2`) or `delegated` (Directory role `3`). |
 | `approvalDeviceAddress` | Optional V2 public address of the distinct Approval device that approved an `account-approved` Pipeline registration. It is omitted for a Delegated registration; this is equivalent to `null` in direct-RPC output. |
 | `directoryAddress` | V2 Account Key Directory used to check historic authorization. It should equal the registry contract's configured directory. |
 | `sourceFingerprintCommitment` | On-chain Keccak-256 commitment derived from the receipt's SHA-512 `documentHash`. It is not the SHA-512 itself. |
@@ -170,3 +170,23 @@ plaintext account email on-chain.
 Follow the [registration guide](registration.md) to request approval, check
 completion, and retain the receipt. The receipt is the durable record for
 later verification.
+
+## Device role codes
+
+| Directory role code | Meaning |
+| ---: | --- |
+| `0` | None or unassigned |
+| `1` | Approval |
+| `2` | Pipeline |
+| `3` | Delegated |
+
+Receipts use role names. Device status output and prepared device-addition
+requests can carry the numeric role. An encrypted CLI device key file holds
+the key and its address. The Directory assigns the role to that address.
+
+The Registry has its own numbering for **authorization mode**. In Registry
+records, `1` means Delegated registration and `2` means account-approved
+registration. Receipts show these modes as `delegated` and
+`account-approved`.
+
+[Account Key Directory data dictionary](https://github.com/squaredant/digitalownership-contracts/blob/v2.0.0-rc.1/contracts/AccountKeyDirectoryV2.data-dictionary.md)

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -49,7 +51,7 @@ test("provenance chain verifies a closed dataset inventory and rejects later cha
   await writeFile(path.join(root, "evidence", "dataset.json"), `${JSON.stringify(dataset, null, 2)}\n`);
 
   const template = {
-    schema: "digitalownership-run-lineage-template-v1",
+    schema: "digitalownership-run-lineage-template-v2",
     kind: "training-run",
     lineageId: "training-v1",
     declaredAt: "2026-10-21T12:00:00.000Z",
@@ -61,7 +63,10 @@ test("provenance chain verifies a closed dataset inventory and rejects later cha
       environment: { role: "environment", path: "environment/requirements.lock", registryKey: null },
     },
     run: { command: "python src/train.py", sourceRevision: "test", randomSeed: 7 },
-    declaredOutput: { role: "model", path: "out/model.json", format: "json" },
+    declaredOutputs: {
+      model: { role: "model", path: "out/model.json", format: "json" },
+      validationPlot: { role: "evaluation", path: "out/validation.png", format: "png" },
+    },
   };
   const lineage = await prepareLineage(template, { baseDir: root });
   assert.equal(lineage.artifacts.trainingData.role, "dataset-manifest");
@@ -71,6 +76,8 @@ test("provenance chain verifies a closed dataset inventory and rejects later cha
 
   const modelPath = path.join(root, "out", "model.json");
   await writeFile(modelPath, `${JSON.stringify({ digitalownershipProvenance: { lineageSha512: lineageHash } }, null, 2)}\n`);
+  const plotPath = path.join(root, "out", "validation.png");
+  await writeFile(plotPath, "plot bytes");
   const lineageFingerprint = {
     documentFingerprint: lineageHash,
     hashAlgorithm: "SHA-512",
@@ -83,30 +90,48 @@ test("provenance chain verifies a closed dataset inventory and rejects later cha
   };
   await writeFile(path.join(root, "evidence", "lineage.receipt.json"), JSON.stringify(receiptFor(lineageFingerprint, `0x${"a".repeat(64)}`)));
   await writeFile(path.join(root, "evidence", "model.receipt.json"), JSON.stringify(receiptFor(modelFingerprint, `0x${"b".repeat(64)}`)));
-  const attestation = await createRunAttestation("evidence/lineage.json", "out/model.json", {
-    baseDir: root,
-    createdAt: "2026-10-21T15:00:00.000Z",
-    lineageReceiptPath: "evidence/lineage.receipt.json",
-    outputReceiptPath: "evidence/model.receipt.json",
-  });
+  await writeFile(path.join(root, "evidence", "plot.receipt.json"), JSON.stringify(receiptFor({
+    ...modelFingerprint,
+    documentFingerprint: sha512("plot bytes"),
+  }, `0x${"c".repeat(64)}`)));
+  const result = JSON.parse(execFileSync(process.execPath, [
+    fileURLToPath(new URL("../bin/digitalownership.js", import.meta.url)),
+    "provenance", "attest", "--base-dir", root,
+    "--lineage", "evidence/lineage.json", "--lineage-receipt", "evidence/lineage.receipt.json",
+    "--output-receipt", "model=evidence/model.receipt.json",
+    "--output-receipt", "validationPlot=evidence/plot.receipt.json",
+    "--out", "evidence/run.attestation.json",
+  ], { encoding: "utf8" }));
+  const attestation = result.provenance.attestation;
 
-  const verified = await verifyRunAttestation(attestation, "out/model.json", { baseDir: root });
+  const verified = await verifyRunAttestation(attestation, { baseDir: root });
   assert.equal(verified.verified, true);
-  assert.equal(verified.embeddedLineage.matches, true);
+  assert.equal(verified.outputs.model.embeddedLineageSha512, lineageHash);
   assert.equal(attestation.lineage.registryKey, `0x${"a".repeat(64)}`);
-  assert.equal(attestation.output.registryKey, `0x${"b".repeat(64)}`);
+  assert.equal(attestation.outputs.model.registryKey, `0x${"b".repeat(64)}`);
   assert.equal(verified.artifacts.trainingData.dataset.files[0].relativePath, "data/training.csv");
+
+  assert.equal(attestation.outputs.validationPlot.registryKey, `0x${"c".repeat(64)}`);
+  assert.equal(verified.outputs.validationPlot.sha512, sha512("plot bytes"));
+  const incomplete = structuredClone(attestation);
+  delete incomplete.outputs.validationPlot;
+  await assert.rejects(() => verifyRunAttestation(incomplete, { baseDir: root }), /outputs must match/);
+  await writeFile(plotPath, "changed plot");
+  await assert.rejects(() => verifyRunAttestation(attestation, { baseDir: root }), /Output validationPlot hash mismatch/);
+  await unlink(plotPath);
+  await assert.rejects(() => verifyRunAttestation(attestation, { baseDir: root }), /validation\.png/);
+  await writeFile(plotPath, "plot bytes");
 
   await writeFile(path.join(root, "data", "undeclared.csv"), "feature,label\n0.5,1\n");
   await assert.rejects(
-    () => verifyRunAttestation(attestation, "out/model.json", { baseDir: root }),
+    () => verifyRunAttestation(attestation, { baseDir: root }),
     /Dataset contains an undeclared file: data\/undeclared\.csv/,
   );
   await unlink(path.join(root, "data", "undeclared.csv"));
 
   await writeFile(path.join(root, "data", "training.csv"), "feature,label\n0.9,1\n");
   await assert.rejects(
-    () => verifyRunAttestation(attestation, "out/model.json", { baseDir: root }),
+    () => verifyRunAttestation(attestation, { baseDir: root }),
     /Dataset hash mismatch: data\/training\.csv/,
   );
 });
@@ -126,13 +151,13 @@ test("software-run profile creates and verifies a generic output attestation", a
   const lineage = await prepareLineage(template, { baseDir: root });
   assert.equal(lineage.kind, "software-run");
   assert.equal(lineage.artifacts.inputs.role, "dataset-manifest");
-  assert.equal(lineage.declaredOutput.role, "software-output");
+  assert.equal(lineage.declaredOutputs.result.role, "software-output");
   await writeFile(path.join(root, "evidence", "software-run-v1.lineage.json"), `${JSON.stringify(lineage, null, 2)}\n`);
   await writeFile(path.join(root, "out", "output.json"), '{"result":"ok"}\n');
-  const attestation = await createRunAttestation("evidence/software-run-v1.lineage.json", "out/output.json", { baseDir: root });
-  assert.equal(attestation.schema, "digitalownership-run-attestation-v1");
-  assert.equal(attestation.output.path, "out/output.json");
-  const verified = await verifyRunAttestation(attestation, "out/output.json", { baseDir: root });
+  const attestation = await createRunAttestation("evidence/software-run-v1.lineage.json", { baseDir: root });
+  assert.equal(attestation.schema, "digitalownership-run-attestation-v2");
+  assert.equal(attestation.outputs.result.path, "out/output.json");
+  const verified = await verifyRunAttestation(attestation, { baseDir: root });
   assert.equal(verified.verified, true);
-  assert.equal(verified.output.path, "out/output.json");
+  assert.equal(verified.outputs.result.path, "out/output.json");
 });

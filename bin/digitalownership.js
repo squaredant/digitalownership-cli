@@ -50,8 +50,8 @@ Usage:
   digitalownership provenance init --kind training-run|software-run --out <template.json> [--created-at <ISO-8601>]
   digitalownership provenance dataset-manifest <directory> --out <manifest.json> [--dataset-id <id>] [--base-dir <directory>]
   digitalownership provenance prepare --template <template.json> --out <lineage.json> [--base-dir <directory>]
-  digitalownership provenance attest --lineage <lineage.json> --output <file> --out <attestation.json> [--metrics <report>] [--lineage-receipt <receipt.json>] [--output-receipt <receipt.json>] [--metrics-receipt <receipt.json>] [--base-dir <directory>] [--attestation-id <id>] [--created-at <ISO-8601>]
-  digitalownership provenance verify --output <file> --attestation <attestation.json> [--base-dir <directory>]
+  digitalownership provenance attest --lineage <lineage.json> --out <attestation.json> [--lineage-receipt <receipt.json>] [--output-receipt <name=receipt.json>]... [--base-dir <directory>] [--attestation-id <id>] [--created-at <ISO-8601>]
+  digitalownership provenance verify --attestation <attestation.json> [--base-dir <directory>]
 
 All JSON-producing commands accept [--result-out <result.json>]. The CLI writes
 that result itself and refuses to overwrite an existing file.
@@ -87,7 +87,19 @@ function parseOptions(args) {
       options[name] = rpc;
       continue;
     }
-    if (!new Set(["email", "verification-url", "pipeline-api-url", "approval", "approval-window-seconds", "approval-file", "approval-device-address", "device-address", "role", "account", "dry-run", "no-archive", "receipt-out", "archive-dir", "wait", "verbose", "receipt", "archive", "file", "url", "label", "publisher", "out", "result-out", "published-at", "kind", "created-at", "dataset-id", "template", "base-dir", "lineage", "output", "metrics", "attestation", "attestation-id", "lineage-registry-key", "output-registry-key", "metrics-registry-key", "lineage-receipt", "output-receipt", "metrics-receipt", "device-file", "device-label", "account-url", "request-id", "confirm-sha512"]).has(name)) {
+    if (name === "output-receipt") {
+      const pair = args[++index];
+      const equals = pair?.indexOf("=") ?? -1;
+      if (equals < 1 || equals === pair.length - 1 || pair.startsWith("--")) {
+        throw new Error("Use --output-receipt <name=receipt.json>.");
+      }
+      const outputName = pair.slice(0, equals);
+      options.outputReceipts ??= new Map();
+      if (options.outputReceipts.has(outputName)) throw new Error(`Duplicate receipt for output ${outputName}.`);
+      options.outputReceipts.set(outputName, pair.slice(equals + 1));
+      continue;
+    }
+    if (!new Set(["email", "verification-url", "pipeline-api-url", "approval", "approval-window-seconds", "approval-file", "approval-device-address", "device-address", "role", "account", "dry-run", "no-archive", "receipt-out", "archive-dir", "wait", "verbose", "receipt", "archive", "file", "url", "label", "publisher", "out", "result-out", "published-at", "kind", "created-at", "dataset-id", "template", "base-dir", "lineage", "attestation", "attestation-id", "lineage-registry-key", "lineage-receipt", "device-file", "device-label", "account-url", "request-id", "confirm-sha512"]).has(name)) {
       throw new Error(`Unknown option: ${value}`);
     }
     if (new Set(["account", "dry-run", "no-archive", "wait", "verbose"]).has(name)) {
@@ -601,7 +613,7 @@ async function scaffoldProvenanceWorkspace(destination) {
     action: "scaffolded",
     workspacePath,
     reusedEmptyDirectory,
-    nextCommand: "digitalownership provenance verify --base-dir . --output artifacts/model-v1.json --attestation evidence/training-v1.run-attestation.json",
+    nextCommand: "digitalownership provenance verify --base-dir . --attestation evidence/training-v1.run-attestation.json",
   };
 }
 
@@ -627,7 +639,7 @@ function provenanceProjectReadme(kind) {
   const isTraining = kind === "training-run";
   const templateName = isTraining ? "training.template.json" : "software-run.template.json";
   const dataManifestName = isTraining ? "training-data-v1.dataset-manifest.json" : "input-data-v1.dataset-manifest.json";
-  const outputDescription = isTraining ? "model output" : "software output";
+  const outputDescription = isTraining ? "model and any validation files" : "software outputs";
   const dataDescription = isTraining ? "training input" : "input";
   const dataArtifactName = isTraining ? "trainingData" : "inputs";
   return `# Run Provenance Workspace
@@ -655,10 +667,11 @@ anything. Later provenance verification re-inventories \`data/\` and fails if
 a listed file changed or an undeclared file was added or removed.
 
 5. Edit \`evidence/${templateName}\` with the actual paths, source
-   revision, command, parameters, purpose, and intended ${outputDescription}. Its
+   revision, command, parameters, purpose, and intended ${outputDescription} in \`declaredOutputs\`. Its
    \`${dataArtifactName}\` path should point to the manifest you just created.
 6. Prepare the lineage declaration before running the job. After the job,
-   register the output, create the run attestation, register it, and retain the
+   register each output you want to verify independently, create and register
+   the run attestation, and retain the
    files and receipts together.
 
 See the provenance pipeline quick start in the DigitalOwnership CLI repository
@@ -734,31 +747,27 @@ async function provenanceCommand(positional, options) {
     return { lineagePath: outputPath, baseDir, lineage };
   }
   if (action === "attest") {
-    if (positional.length !== 1 || !options.lineage || !options.output || !options.out) {
-      throw new Error("Usage: digitalownership provenance attest --lineage <lineage.json> --output <file> --out <attestation.json> [--metrics <report>] [--lineage-receipt <receipt.json>] [--output-receipt <receipt.json>] [--metrics-receipt <receipt.json>] [--base-dir <directory>]");
+    if (positional.length !== 1 || !options.lineage || !options.out) {
+      throw new Error("Usage: digitalownership provenance attest --lineage <lineage.json> --out <attestation.json> [--lineage-receipt <receipt.json>] [--output-receipt <name=receipt.json>]... [--base-dir <directory>]");
     }
-    const attestation = await createRunAttestation(options.lineage, options.output, {
+    const attestation = await createRunAttestation(options.lineage, {
       baseDir,
-      metricsPath: options.metrics,
       attestationId: options["attestation-id"],
       createdAt: options["created-at"],
       lineageRegistryKey: options["lineage-registry-key"],
-      outputRegistryKey: options["output-registry-key"],
-      metricsRegistryKey: options["metrics-registry-key"],
       lineageReceiptPath: options["lineage-receipt"],
-      outputReceiptPath: options["output-receipt"],
-      metricsReceiptPath: options["metrics-receipt"],
+      outputReceipts: options.outputReceipts,
     });
     const outputPath = provenancePath(options.out, baseDir);
     await writeNewJson(outputPath, attestation, "run attestation");
     return { attestationPath: outputPath, baseDir, attestation };
   }
   if (action === "verify") {
-    if (positional.length !== 1 || !options.output || !options.attestation) {
-      throw new Error("Usage: digitalownership provenance verify --output <file> --attestation <attestation.json> [--base-dir <directory>]");
+    if (positional.length !== 1 || !options.attestation) {
+      throw new Error("Usage: digitalownership provenance verify --attestation <attestation.json> [--base-dir <directory>]");
     }
     const attestation = await readProvenanceJson(provenancePath(options.attestation, baseDir), "run attestation JSON");
-    return { baseDir, ...(await verifyRunAttestation(attestation, options.output, { baseDir })) };
+    return { baseDir, ...(await verifyRunAttestation(attestation, { baseDir })) };
   }
   throw new Error("Usage: digitalownership provenance <scaffold|project|init|dataset-manifest|prepare|attest|verify> ...");
 }

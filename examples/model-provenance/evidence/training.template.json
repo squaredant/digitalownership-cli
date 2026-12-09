@@ -1,5 +1,5 @@
 {
-  "schema": "digitalownership-run-lineage-template-v1",
+  "schema": "digitalownership-run-lineage-template-v2",
   "kind": "training-run",
   "lineageId": "synthetic-training-v1",
   "declaredAt": "2026-10-21T12:00:00Z",
@@ -32,9 +32,11 @@
     "randomSeed": 42691,
     "parameters": {}
   },
-  "declaredOutput": {
-    "role": "model",
-    "path": "artifacts/model-v1.json",
-    "format": "json"
+  "declaredOutputs": {
+    "model": {
+      "role": "model",
+      "path": "artifacts/model-v1.json",
+      "format": "json"
+    }
   }
 }

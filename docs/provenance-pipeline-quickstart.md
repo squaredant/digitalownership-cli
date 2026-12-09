@@ -33,7 +33,7 @@ Add your files before preparing lineage:
 | `data/` | The input dataset. Keep temporary files outside this directory. |
 | `src/` | Source files used by the run. |
 | `config/` and `environment/` | Run configuration and dependency information. |
-| `out/` | Where your software will write the declared output. |
+| `out/` | Where your software will write the files listed in `declaredOutputs`. |
 | `evidence/` | The generated editable template, manifests, and registration receipts. |
 
 Open `evidence/software-run.template.json`. Edit the artifact paths and the run command, source revision, parameters, and planned output path. Declare each relevant source file in `artifacts`. The planned output can still be missing at this stage. For a model, initialize with `--kind training-run` and edit `evidence/training.template.json` instead.
@@ -51,7 +51,7 @@ digitalownership register evidence/input-data-v1.dataset-manifest.json --account
   --no-archive --receipt-out evidence/receipts/dataset.digitalownership.json
 ```
 
-In `evidence/software-run.template.json`, set the dataset manifest entry’s `registryKey` to the value from the dataset receipt. Leave `registryKey: null` for any artifact you did not separately register. Prepare and register the lineage **before you run the project**.
+In `evidence/software-run.template.json`, set the dataset manifest entry’s `registryKey` to the full key from the dataset receipt, including `0x`, in double quotes. Leave `"registryKey": null` for any artifact you did not separately register. Prepare and register the lineage **before you run the project**.
 
 ```bash
 digitalownership provenance prepare --base-dir . \
@@ -64,24 +64,26 @@ digitalownership register evidence/run.lineage.json --account \
 
 ## 4. Run, register the output, and attest
 
-Run your own command and check that it creates the output path in the template. The example below uses `out/output.json`. Substitute your actual path throughout if it differs.
+Run your own command and check that it creates every file listed in `declaredOutputs`. The example below uses the output named `result` at `out/output.json`. Use your actual output names and paths. Repeat `--output-receipt name=path` for each output you register separately.
 
 ```bash
 digitalownership register out/output.json --account --approval none --wait \
   --device-file "$DEVICE_FILE" --no-archive --receipt-out evidence/receipts/output.digitalownership.json
 
 digitalownership provenance attest --base-dir . \
-  --lineage evidence/run.lineage.json --output out/output.json \
+  --lineage evidence/run.lineage.json \
   --lineage-receipt evidence/receipts/lineage.digitalownership.json \
-  --output-receipt evidence/receipts/output.digitalownership.json \
+  --output-receipt result=evidence/receipts/output.digitalownership.json \
   --out evidence/run.attestation.json
 
 digitalownership provenance verify --base-dir . \
-  --output out/output.json --attestation evidence/run.attestation.json
+  --attestation evidence/run.attestation.json
 
 digitalownership register evidence/run.attestation.json --account --approval none --wait \
   --device-file "$DEVICE_FILE" --no-archive --receipt-out evidence/receipts/attestation.digitalownership.json
 ```
+
+For browser-approved Pipeline registrations, [write only the receipt](registration.md#write-only-the-receipt-after-browser-approval) with `archive-registration --no-archive --receipt-out` when the exact file already lives in your project.
 
 ## 5. Verify and retain
 

@@ -25,7 +25,7 @@ const attestation = await readJson("evidence/training-v1.run-attestation.json");
 assert.equal(dataset.schema, "digitalownership-dataset-manifest-v1");
 await validateDatasetManifest(dataset, { baseDir: root });
 
-assert.equal(lineage.schema, "digitalownership-run-lineage-v1");
+assert.equal(lineage.schema, "digitalownership-run-lineage-v2");
 for (const artifact of Object.values(lineage.artifacts)) {
   assert.equal(artifact.sha512, await sha512(artifact.path), `lineage hash mismatch: ${artifact.path}`);
   assert.equal(artifact.registryKey, null, "the local fixture must not claim live registration");
@@ -35,8 +35,8 @@ const lineageHash = await sha512("evidence/training-v1.lineage.json");
 const modelHash = await sha512("artifacts/model-v1.json");
 assert.equal(model.digitalownershipProvenance.lineageSha512, lineageHash);
 assert.equal(attestation.lineage.sha512, lineageHash);
-assert.equal(attestation.output.sha512, modelHash);
-assert.equal(attestation.output.embeddedLineageSha512, lineageHash);
+assert.equal(attestation.outputs.model.sha512, modelHash);
+assert.equal(attestation.outputs.model.embeddedLineageSha512, lineageHash);
 
 console.log("Local model provenance example is internally consistent.");
 console.log(`lineage SHA-512: ${lineageHash}`);

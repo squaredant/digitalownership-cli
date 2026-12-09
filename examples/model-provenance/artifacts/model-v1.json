@@ -3,6 +3,6 @@
   "recordCount": 3,
   "digitalownershipProvenance": {
     "schema": "digitalownership-model-provenance-v1",
-    "lineageSha512": "ea57593af891c8e69093b1a59d28e96aa68bd658dd7f87e0b7b0b71113b92941d9c7829de1a85ced227dffaeed0e3bd56afc4edf0315bb92187a1349fc245a85"
+    "lineageSha512": "df67fca8b387f4215ec80d89b89f6d23ef257f6bfc5903b6c43cca2e200089e30ffbc4e490bde45dee0e20cc8ac62cf21201dd7c3ffa5acc815b7796bbaa40f4"
   }
 }

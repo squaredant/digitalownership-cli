@@ -56,6 +56,19 @@ digitalownership archive-registration ./report.pdf --account \
 
 The archive command checks the retained file against the completed request. It can run later and requires no additional registration.
 
+### Write only the receipt after browser approval
+
+If the exact file is already retained in your project, use `--no-archive`
+with `--receipt-out` in place of `--archive-dir`. The CLI still checks that
+the file matches the completed registration before writing the receipt.
+
+```bash
+digitalownership archive-registration ./report.pdf --account \
+  --request-id '<requestId from report-review.json>' \
+  --no-archive --receipt-out ./report.digitalownership.json
+```
+
+
 ## Reviewed registration with a CLI Approval key
 
 Use this when the account holder keeps a separate, active Approval key in the CLI. Prepare `prepared-report.json` with the same `prepare-registration` command above. Send the prepared JSON and arrange private access to the original file for the account holder.

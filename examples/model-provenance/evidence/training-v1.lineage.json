@@ -1,51 +1,54 @@
 {
-  "schema": "digitalownership-run-lineage-v1",
+  "schema": "digitalownership-run-lineage-v2",
   "lineageId": "synthetic-training-v1",
   "declaredAt": "2026-10-21T12:00:00Z",
   "purpose": "Synthetic local fixture for testing provenance-manifest links.",
+  "kind": "training-run",
   "artifacts": {
     "trainingCode": {
+      "role": "source",
       "path": "artifacts/train.py",
       "sha512": "2c9fa8c91263d7d1e0c5267e63826a933499d76c46b4549efe2ac5addde2cc75217714a118399bade4ded5065c73a10ef0960d69910e57612e589f1239466cdb",
       "hashAlgorithm": "SHA-512",
       "hashScope": "digitalownership-exact-file-v1",
-        "role": "source",
-        "registryKey": null
+      "registryKey": null
     },
     "trainingData": {
+      "role": "dataset-manifest",
       "path": "evidence/training-data-v1.dataset-manifest.json",
       "sha512": "299b315d5b590ea1f2bdab01d1959f86242ad70ff5bd2d978cee2fe8a147010fde4d9802563f078a0e3f85d43f916b014e24a577a1b0d2363297e96eb37fbe34",
       "hashAlgorithm": "SHA-512",
       "hashScope": "digitalownership-exact-file-v1",
-        "role": "dataset-manifest",
-        "registryKey": null
+      "registryKey": null
     },
     "configuration": {
+      "role": "configuration",
       "path": "artifacts/training-config.json",
       "sha512": "50f97e9b4dac45baa6d51a76e391087f85777942647b75e6447a59f9e1fc589f36cd61d173329c33e6dbd4aec05ccb5728d49ea10897a9c58b383a3901eb14bf",
       "hashAlgorithm": "SHA-512",
       "hashScope": "digitalownership-exact-file-v1",
-        "role": "configuration",
-        "registryKey": null
+      "registryKey": null
     },
     "environment": {
+      "role": "environment",
       "path": "artifacts/requirements.lock",
       "sha512": "5134b14a1bb7a9ce9b1262be25832790439003da0fc38b94b05ebcab439625cf49d286ab37f27c8d50d6514f94b747b42fbfda2e0f0f871bafd3fc7f7f9881a7",
       "hashAlgorithm": "SHA-512",
       "hashScope": "digitalownership-exact-file-v1",
-        "role": "environment",
-        "registryKey": null
+      "registryKey": null
     }
   },
   "run": {
     "command": "python artifacts/train.py --config artifacts/training-config.json",
+    "sourceRevision": "example-only-no-repository-commit",
     "randomSeed": 42691,
-    "sourceRevision": "example-only-no-repository-commit"
+    "parameters": {}
   },
-  "declaredOutput": {
-    "path": "artifacts/model-v1.json",
-    "format": "json",
-    "role": "model"
-  },
-  "kind": "training-run"
+  "declaredOutputs": {
+    "model": {
+      "role": "model",
+      "path": "artifacts/model-v1.json",
+      "format": "json"
+    }
+  }
 }

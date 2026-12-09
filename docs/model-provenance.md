@@ -88,11 +88,39 @@ checked again by `attest` and later by `verify`. Files in `src/`, `docs/`, or
 any other directory are not covered merely because they exist there: declare
 every file that matters to the run.
 
-Set the real paths, `purpose`, `run.command`, `run.sourceRevision`, parameters, and `declaredOutput`. `account.expectedAccountEmail`, if used, is private local metadata; the CLI normalizes it to lowercase but does not send it on-chain. A V2 `registryKey` is independently searchable, but it identifies the account only through its on-chain `emailClaimHash`, never through a public email address. A verifier can hash the expected email locally and compare that claim hash with the registry record.
+Set the real paths, `purpose`, `run.command`, parameters, and `declaredOutputs`. `account.expectedAccountEmail`, if used, is private local metadata; the CLI normalizes it to lowercase but does not send it on-chain. A V2 `registryKey` is independently searchable, but it identifies the account only through its on-chain `emailClaimHash`, never through a public email address. A verifier can hash the expected email locally and compare that claim hash with the registry record.
+
+If the source is committed to Git, record its commit ID in
+`run.sourceRevision`. If there is no Git commit yet, omit that field. The
+CLI still fingerprints each file declared in `artifacts`.
+
+For a run with multiple commands, record the full command sequence as one
+JSON string and run it from the project folder yourself. For example:
+
+```json
+{
+  "command": "Rscript environment/install.R && Rscript train_and_validate.R \"config/config.R\""
+}
+```
+
+Declare both scripts and the configuration file as artifacts if you want
+verification to check each file.
 
 Every declared artifact includes `registryKey`. Set it to `null` when the
 artifact is covered only by the lineage declaration; replace it with its
 32-byte V2 registry key only when that exact file was separately registered.
+
+In the JSON template, put the full registry key from the receipt, including
+`0x`, inside double quotes. For an unregistered artifact, use the JSON value
+`null` without quotes. Replace this example key with the one from your receipt.
+
+```json
+"registryKey": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+```
+
+```json
+"registryKey": null
+```
 
 Prepare the lineage JSON, which fingerprints every declared artifact locally:
 
@@ -118,6 +146,8 @@ digitalownership register evidence/software-run-v1.lineage.json --account \
 
 Use a `Delegated` device only for deliberately unattended controlled hosts. With a `Pipeline` device, prepare this exact file and obtain an Approval-device signature using the normal V2 browser or CLI review route.
 
+For browser-approved Pipeline registrations, [write only the receipt](registration.md#write-only-the-receipt-after-browser-approval) with `archive-registration --no-archive --receipt-out` when the exact file already lives in your project.
+
 ## 5. Run and register the output
 
 Run your real command; DigitalOwnership never runs it for you. Then register the exact output declared in the lineage template:
@@ -132,16 +162,17 @@ digitalownership register out/output.json --account \
 
 ## 6. Attest the completed run
 
-Create the attestation only after the output exists. Receipt options are validated against the retained files before their registry keys are copied into the attestation:
-
-For `training-run`, the output can be a model file such as `out/model-v1.onnx`. The command still calls it `--output` so the same attestation command also works for reports, binaries, result sets, and other software-generated files.
+Once every declared output exists, create the attestation. The CLI reads all
+output paths from the lineage. Use one `--output-receipt name=path` per
+separately registered output. The name is the key in `declaredOutputs`.
+The CLI checks each supplied receipt against the fingerprint of that file.
 
 ```bash
 digitalownership provenance attest \
   --lineage evidence/software-run-v1.lineage.json \
-  --output out/output.json --base-dir . \
+  --base-dir . \
   --lineage-receipt evidence/receipts/lineage.digitalownership.json \
-  --output-receipt evidence/receipts/output.digitalownership.json \
+  --output-receipt result=evidence/receipts/output.digitalownership.json \
   --out evidence/software-run-v1.run-attestation.json
 
 digitalownership register evidence/software-run-v1.run-attestation.json --account \
@@ -149,37 +180,52 @@ digitalownership register evidence/software-run-v1.run-attestation.json --accoun
   --no-archive --receipt-out evidence/receipts/attestation.digitalownership.json
 ```
 
-`provenance attest` validates the current lineage again, including every
-declared input and closed dataset manifest, then checks that the selected
-output is the exact path declared before the run. `provenance verify` repeats
-those local checks later. Neither command proves that the software actually
-read those inputs while producing the output; it proves that the attestation
-links the retained output to the declared, matching inputs.
+For a training job that produces a model and a validation plot, put both
+in `training.template.json` before running `provenance prepare`:
 
-Optional `--metrics`, `--metrics-receipt`, and `--metrics-registry-key` add an evaluation report to the attestation. They do not change the output artifact.
+```json
+{
+  "declaredOutputs": {
+    "model": { "role": "model", "path": "out/trained_model.rds", "format": "rds" },
+    "validationPlot": { "role": "evaluation", "path": "out/validation_plot.png", "format": "png" }
+  }
+}
+```
+
+If you register both files separately, pass both receipts when attesting:
+
+```bash
+digitalownership provenance attest --base-dir . \
+  --lineage evidence/training-v1.lineage.json \
+  --output-receipt model=evidence/receipts/model.digitalownership.json \
+  --output-receipt validationPlot=evidence/receipts/plot.digitalownership.json \
+  --out evidence/training-v1.run-attestation.json
+```
+
+Attestation and verification both check the declared inputs and dataset
+inventories. Verification also compares every declared output with its saved
+fingerprint. The attestation records the relationship you declare between
+those inputs and outputs. Proving execution requires separate evidence.
 
 ## 7. Verify and retain evidence
 
-Local verification checks the output, attestation, lineage, every declared artifact, and each declared dataset inventory without network access:
+Local verification checks every declared output, the attestation, lineage, every declared artifact, and each declared dataset inventory without network access:
 
 ```bash
 digitalownership provenance verify --base-dir . \
-  --output out/output.json \
   --attestation evidence/software-run-v1.run-attestation.json
 ```
 
-Then verify registered files through the normal V2 CLI verifier or the direct RPC verifier. Retain the original input manifest, lineage, output, attestation, and every receipt together. The receipt records the V2 registry key, transaction, signing device, and authorization path; it is not a substitute for the original file it fingerprints.
+Then verify registered files through the normal V2 CLI verifier or the direct RPC verifier. Retain the original input manifest, lineage, outputs, attestation, and every receipt together. The receipt records the V2 registry key, transaction, signing device, and authorization path; it is not a substitute for the original file it fingerprints.
 
 ## Reference: schemas and commands
 
 | Record | Schema | Created by |
 | --- | --- | --- |
 | Dataset manifest | `digitalownership-dataset-manifest-v1` | `provenance dataset-manifest` |
-| Lineage template | `digitalownership-run-lineage-template-v1` | `provenance project init` or `provenance init` |
-| Lineage declaration | `digitalownership-run-lineage-v1` | `provenance prepare` |
-| Run attestation | `digitalownership-run-attestation-v1` | `provenance attest` |
-
-`provenance attest --output` and `provenance verify --output` intentionally use generic naming. A training profile may call that file a model; a software profile may call it a report, release artifact, result set, or other output.
+| Lineage template | `digitalownership-run-lineage-template-v2` | `provenance project init` or `provenance init` |
+| Lineage declaration | `digitalownership-run-lineage-v2` | `provenance prepare` |
+| Run attestation | `digitalownership-run-attestation-v2` | `provenance attest` |
 
 | Field | Meaning |
 | --- | --- |
@@ -187,11 +233,10 @@ Then verify registered files through the normal V2 CLI verifier or the direct RP
 | `artifacts.<name>.role` | Purpose of a declared file, such as `source`, `dataset-manifest`, `configuration`, or `environment`. Use lowercase letters, digits, hyphens, or underscores; underscores are stored canonically as hyphens, so `dataset_manifest` and `dataset-manifest` are equivalent. |
 | `artifacts.<name>.sha512` | SHA-512 of that exact artifact, written by `provenance prepare`. |
 | `artifacts.<name>.registryKey` | `null` when not separately registered; otherwise the V2 key for that exact artifact. |
-| `declaredOutput` | Output path, format, and role expected before the run begins. |
+| `declaredOutputs.<name>` | Path, format, and role of a file expected when the run completes. |
 | `run` | Declared command, source revision, and non-secret parameters; it is a claim, not proof of execution. |
 | `lineage` | Fingerprint and optional V2 registry key of the pre-run lineage declaration. |
-| `output` | Fingerprint and optional V2 registry key of the completed output. |
-| `evaluation` | Optional metrics or evaluation-file fingerprint and registry key. |
+| `outputs.<name>` | Fingerprint and optional registry key of the completed file. |
 | `account.expectedAccountEmail` | Optional lowercase local metadata. It is not stored on-chain; a verifier may hash it locally and compare the result with the V2 registration's on-chain `emailClaimHash`. |
 
 For a whole Git source state rather than selected source files, teams may declare a deterministic source archive as one `source` artifact. That is an advanced policy choice, not part of the quick start; the ordinary workflow covers only the explicitly declared source artifacts.

@@ -20,7 +20,6 @@ also locally verify this package with:
 
 ```sh
 digitalownership provenance verify --base-dir examples/model-provenance \
-  --output artifacts/model-v1.json \
   --attestation evidence/training-v1.run-attestation.json
 ```
 
@@ -50,7 +49,7 @@ digitalownership provenance prepare \
 
 Run the training command only after retaining or registering that lineage.
 Once the model exists, create `training-v1.run-attestation.json` with
-`digitalownership provenance attest --output ...`.
+`digitalownership provenance attest`.
 
 To turn the fixture into timestamped evidence, register selected input
 artifacts, the lineage declaration, the final model, and the completed
@@ -75,7 +74,6 @@ digitalownership provenance scaffold "$TEST_ROOT"
 cd "$TEST_ROOT"
 
 digitalownership provenance verify --base-dir . \
-  --output artifacts/model-v1.json \
   --attestation evidence/training-v1.run-attestation.json
 ```
 
