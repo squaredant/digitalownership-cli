@@ -241,17 +241,15 @@ supply `--rpc-url`.
 digitalownership create-time-capsule evidence/run.attestation.json \
   --receipt evidence/receipts/attestation.digitalownership.json \
   --include-provenance --base-dir . \
-  --provenance-receipt evidence/receipts/dataset.digitalownership.json \
-  --provenance-receipt evidence/receipts/lineage.digitalownership.json \
-  --provenance-receipt evidence/receipts/output.digitalownership.json \
   --out evidence/run.time-capsule.zip
 ```
 
-Supply one optional `--provenance-receipt` per additional registration you
-want checked. Use the receipts you actually produced. The CLI checks that
-each receipt matches a bundled file and confirms its registration via RPC.
-If the lineage or attestation references a registry key and you omit its
-receipt, the bundle lists that registration as missing a receipt.
+The CLI automatically looks for matching `*.digitalownership.json` receipts
+in `evidence/receipts/`. For receipts stored elsewhere, supply one
+`--provenance-receipt` per file. The CLI checks the matching registrations
+via RPC and lists referenced registrations whose receipts are missing.
+Original receipt filenames are preserved under `receipts/`, grouped by the
+project file they cover. Saved RPC results go in `verification-at-export/`.
 
 The capsule preserves the relative paths of declared inputs and outputs,
 including files listed in dataset manifests. To include a document, declare

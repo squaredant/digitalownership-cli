@@ -118,13 +118,16 @@ test("packages verified bytes and rejects an unrelated transaction", async (t) =
   const primary = await makeReceipt(attestation, "66");
   const secondary = await makeReceipt(lineage, "77");
   const outputReceipt = await makeReceipt("artifacts/model-v1.json", "88");
+  const modelReceipt = "model.digitalownership.json";
+  await mkdir(path.join(project, "evidence/receipts"), { recursive: true });
+  await cp(outputReceipt, path.join(project, "evidence/receipts", modelReceipt));
   const provenanceZip = path.join(folder, "provenance.zip");
   const run = promisify(execFile);
   const { stdout } = await run(process.execPath, [
     fileURLToPath(new URL("../bin/digitalownership.js", import.meta.url)),
     "create-time-capsule", attestation, "--receipt", primary,
     "--include-provenance", "--base-dir", ".", "--provenance-receipt", secondary,
-    "--provenance-receipt", outputReceipt, "--rpc-url", options["rpc-url"], "--out", provenanceZip,
+    "--rpc-url", options["rpc-url"], "--out", provenanceZip,
   ], { cwd: project });
   assert.equal(JSON.parse(stdout).v2.verifiedRegistrations, 3);
   const bundle = unzipSync(await readFile(provenanceZip));
@@ -132,6 +135,8 @@ test("packages verified bytes and rejects an unrelated transaction", async (t) =
   assert.ok(bundle[`project/${lineage}`]);
   assert.ok(Object.keys(bundle).some((entry) => entry.startsWith("project/data/")));
   assert.ok(!bundle["project/private-note.txt"]);
+  assert.deepEqual(Buffer.from(bundle[`receipts/artifacts/model-v1.json/${modelReceipt}`]), await readFile(outputReceipt));
+  assert.ok(bundle[`verification-at-export/artifacts/model-v1.json/${modelReceipt}`]);
   const extracted = path.join(folder, "extracted");
   for (const [name, bytes] of Object.entries(bundle)) {
     const destination = path.join(extracted, name);
@@ -144,7 +149,8 @@ test("packages verified bytes and rejects an unrelated transaction", async (t) =
   const onchain = await run(process.execPath, [...command, "--onchain"], {
     cwd: extracted, env: { ...process.env, DIGITALOWNERSHIP_V2_RPC_URL: options["rpc-url"] },
   });
-  assert.match(onchain.stdout, /artifacts\/model-v1\.json/);
+  assert.match(onchain.stdout, /PASS artifacts\/model-v1\.json/);
+  assert.match(onchain.stdout, /3\/3 bundled registrations passed/);
   await writeFile(path.join(extracted, "project/artifacts/model-v1.json"), "{}");
   await assert.rejects(run(process.execPath, command, { cwd: extracted }), /Output model hash mismatch/);
   await writeFile(path.join(project, "artifacts/model-v1.json"), "{}");
