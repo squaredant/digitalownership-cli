@@ -308,9 +308,21 @@ process with the retained model.
 
 | Field | Meaning |
 | --- | --- |
+| `schema` | Identifier for the record format. See the schema table above. |
+| `datasetId` | Name chosen for the dataset inventory. |
+| `root` | Dataset directory relative to the project root. A dot means the project root itself. |
+| `files[].relativePath`, `files[].bytes`, `files[].sha512` | Project-relative file path, length in bytes, and SHA-512 of the exact dataset file bytes. |
+| `lineageId`, `declaredAt`, `purpose` | Run identifier, declared planning time, and description copied from the template into the lineage. |
+| `artifacts.<name>.path` | Input file path relative to the project root. |
+| `artifacts.<name>.containerImageDigest` | Optional container image reference copied from the template as metadata. |
+| `run.command`, `run.sourceRevision`, `run.randomSeed`, `run.parameters` | Recorded command, source revision, seed, and non-secret run settings. These are metadata for reviewing or rerunning the work. |
+| `attestationId`, `createdAt` | Attestation identifier and creation time. The on-chain registration time, if registered, is a separate value. |
+| `sha512`, `hashAlgorithm`, `hashScope` | Recorded fingerprint, algorithm, and fingerprinting rule in the lineage, artifact, and output file records. See [hash scopes](receipt-schema.md#hash-scopes-and-includedentries). |
+| `outputs.<name>.embeddedLineageSha512` | Optional lineage fingerprint embedded by the producer in a JSON output and checked by the CLI. |
+| `runner.type`, `claim` | How the attestation was created and the relationship it declares between the retained outputs and lineage. |
 | `kind` | Profile used to create the template: `training-run` or `software-run`. |
 | `artifacts.<name>.role` | Purpose of a declared file, such as `source`, `dataset-manifest`, `configuration`, or `environment`. Use lowercase letters, digits, hyphens, or underscores; underscores are stored canonically as hyphens, so `dataset_manifest` and `dataset-manifest` are equivalent. |
-| `artifacts.<name>.sha512` | SHA-512 of that exact artifact, written by `provenance prepare`. |
+| `artifacts.<name>.sha512` | SHA-512 fingerprint of the artifact, written by `provenance prepare` using the recorded `hashScope`. |
 | `artifacts.<name>.registryKey` | `null` when not separately registered; otherwise the V2 key for that exact artifact. |
 | `declaredOutputs.<name>` | Path, format, and role of a file expected when the run completes. |
 | `run` | Declared command, source revision, and non-secret parameters; it is a claim, not proof of execution. |

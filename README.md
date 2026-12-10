@@ -24,9 +24,10 @@ Register files from your terminal or CI workflow and retain independently verifi
 
 [Save receipts and create time capsules](docs/registration.md#retain-evidence). [Verify a retained file](docs/cli-manual.md#verify-a-registered-file) with the CLI or a standalone RPC verifier.
 
+Use the [receipt and verification data dictionary](docs/receipt-schema.md) to look up fields in a receipt or verification result.
+
 ## Guides and reference
 
 - [CLI user manual](docs/cli-manual.md)
 - [Run provenance quick start](docs/provenance-pipeline-quickstart.md)
 - [Protocol reference](docs/protocol-reference.md)
-- [Receipt dictionary](docs/receipt-schema.md)

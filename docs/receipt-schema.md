@@ -1,9 +1,17 @@
-# JSON Output And Receipt Reference
+# Receipt and verification data dictionary
 
-The CLI prints one JSON object to standard output for every command. It writes
-a `digitalownership-local-record-v1` receipt after a completed registration
-unless `--no-archive` is used. This reference describes the stable public
-output fields and every field written to that local receipt.
+Use this reference when reading a registration receipt, verification result,
+or the JSON in a time capsule. The CLI writes a receipt after a completed
+registration. With `--no-archive`, supply `--receipt-out` to save the receipt
+without making an archive copy.
+
+- [Registration receipt](#local-registration-receipt)
+- [CLI verification output](#verification-output)
+- [Direct-RPC verification output](#direct-rpc-verification-output)
+- [Time capsule files and fields](#time-capsule-files-and-fields)
+- [Provenance manifest, lineage, and attestation fields](model-provenance.md#reference-schemas-and-commands)
+- [Device status and role fields](protocol-reference.md#device-status-output)
+- [Prepared registration request fields](protocol-reference.md#prepared-registration-request)
 
 The original file is never included in CLI output or sent to the
 DigitalOwnership services.
@@ -49,6 +57,7 @@ confirmed the derived registry key on-chain.
 
 | Field | Meaning |
 | --- | --- |
+| `ok` | Whether the CLI command completed. Check `verified` for the separate verification result. On command failure, `error` explains why. |
 | `protocol` | `v2` for a successful V2 device-authorized registration. |
 | `fingerprint` | The local fingerprint object described above. |
 | `verified` | `true` only when the V2 registry record and historic device authorization checks succeed. |
@@ -74,6 +83,7 @@ confirmed the derived registry key on-chain.
 | `deviceLifecycleTransactionHash` | Transaction containing the lifecycle event when it was found. |
 | `deviceLifecycleBlockNumber` | Block containing the lifecycle event when it was found. |
 | `deviceLifecycleStatus` | Public key-lifecycle origin or lookup outcome. See [protocol reference](protocol-reference.md#devicelifecyclestatus-values) for the complete controlled vocabulary and audit meaning. |
+| `deviceLifecycleLookupFromBlock`, `deviceLifecycleLookupToBlock` | First and last block in the device-history lookup range. |
 | `deviceLifecycleReason` | Present when historical lifecycle enrichment could not be completed. It does not invalidate the file registration. |
 | `authorizationDeviceAuthorizedAtRegistration` | Whether the Pipeline/Delegated device had the required role at the recorded time. |
 | `approvalDeviceAuthorizedAtRegistration` | Whether the Approval device had the Approval role at the recorded time. |
@@ -135,14 +145,14 @@ and the [archived publisher workflow](../archive/web-publication/workflow.md).
 | `network` | Derived network name, for example `arbitrum-one`. |
 | `transactionHash` | Arbitrum transaction hash that submitted or confirmed the registration. |
 | `transactionUrl` | Explorer URL for `transactionHash`, when known. |
+| `allowance` | Optional registration allowance information returned by the service. See [Registration allowance fields](#registration-allowance-fields). |
 | `registeredAt` | Registry timestamp in Unix seconds. |
 | `blockNumber` | Arbitrum block number containing the confirmed transaction. |
 | `blockHash` | Hash of that Arbitrum block. |
 | `transactionIndex` | Position of the transaction within its block. |
 | `logIndex` | Position of the `DocumentRegistered` event log within its block. |
 | `eventName` | Expected event name: `DocumentRegistered`. |
-| `eventRegistryKey` | Registry key decoded from the confirmed event. It should equal `registryKey`. |
-| `eventRegisteredAt` | Unix timestamp decoded from the confirmed event. It should equal `registeredAt`. |
+| `eventRegistryKey`, `eventRegistrant`, `eventRegisteredAt` | Fields in older receipts for the registry key, registrant address, and timestamp decoded from the registration event. Current device-authorized receipts omit them. |
 | `transactionStatus` | `confirmed-success` after the receipt and event were checked. |
 | `registrationStartedAt` | Pipeline request creation time, in UTC database timestamp form. |
 | `requestId` | V2 registration job UUID. Use it unchanged with `archive-registration --request-id`. |
@@ -152,7 +162,7 @@ and the [archived publisher workflow](../archive/web-publication/workflow.md).
 
 New receipts do not write an `owner` field. Historic records can contain it:
 for old account records it may be an email, and for old wallet records it may
-be an address. Prefer `accountEmail`; for V2, use `authorizationDeviceAddress`.
+be an address. Prefer `accountEmail` for the account and `authorizationDeviceAddress` for the signing device. Older receipts may also call the signing address `registrationWallet` and the job ID `pipelineRequestId`.
 
 ### Comparing a V2 receipt with direct-RPC verification
 
@@ -164,6 +174,55 @@ equals RPC `registryAddress`; receipt `authorizationDeviceAddress` equals RPC
 `signingDeviceAddress`). New receipts retain the remaining privacy-preserving
 and lifecycle values above so the two views can be compared without exposing a
 plaintext account email on-chain.
+
+## Direct-RPC verification output
+
+The standalone verifier prints `ok` on success, along with the chain,
+contract addresses, fingerprint commitment, account claim, registry key,
+and `registration` details described in [Verification Output](#verification-output).
+It also includes these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `registration.registeredAtIso` | Human-readable UTC form of `registeredAt`. |
+| `registration.approvalDeviceAddress`, `registration.approvalDeviceAuthorizedAtRegistration` | The Approval signer and its historical role check. Both are `null` for a Delegated registration in the capsule verifier. |
+| `transaction.hash` | Transaction checked for the registration event. |
+| `transaction.status` | Outcome of the transaction check. `confirmed-success` indicates that the confirmed transaction contains the expected event. |
+| `transaction.blockNumber` | Block containing that transaction. |
+
+## Time capsule files and fields
+
+| File | What it contains |
+| --- | --- |
+| `registration-receipt.json`, or a JSON file under `receipts/` | Original [registration receipt](#local-registration-receipt). Provenance capsules group receipts by the project file each receipt covers. |
+| `onchain-verification.json`, or a JSON file under `verification-at-export/` | Saved [direct-RPC result](#direct-rpc-verification-output) from capsule creation. Run the included verifier for a fresh check. |
+| `verification-input.json` | Inputs for verifying the registration in a single-file capsule. See the table below. |
+| `provenance-capsule.json` | Tells the verifier where to find the attestation and which registrations to check. See the table below. |
+
+| Field | Where it appears and what it means |
+| --- | --- |
+| `attestation` | In the provenance capsule index. Path to the run attestation relative to `project/`. |
+| `registrations[]` | Registration checks included in the provenance capsule. Each entry contains `file` (relative to `project/`), `receipt` and `snapshot` (relative to the ZIP root), and `input` (the verification settings below). |
+| `missingReceipts[]` | Referenced registrations without a bundled receipt. Each entry has a project-relative `file` and its `registryKey`. |
+| `fileName` | Basename of the registered file. |
+| `registry`, `directory` | Registry and Account Key Directory contract addresses. |
+| `source-hash`, `hashScope` | Recorded SHA-512 and fingerprinting rule. The single-file capsule uses whole-file SHA-512. The provenance capsule records the scope for each registration. |
+| `email` | Registration account email used to derive the account claim. |
+| `transaction-hash`, `chainId`, `registryKey` | Transaction, network, and registration key to match. |
+| `rpc-url` | Default public RPC endpoint for a supported network, when included. |
+| `action`, `archivePath`, `registryKey` | Capsule creation result. These identify the operation, local ZIP path, and key of the primary registered file. |
+| `verifiedRegistrations`, `missingReceipts` | In the provenance capsule creation result, the count checked at export time and the referenced registrations that lack a bundled receipt. |
+
+### Registration allowance fields
+
+| Field | Meaning |
+| --- | --- |
+| `creditBalance` | Remaining credits held on the account. |
+| `includedRemaining` | Registrations remaining within the monthly plan. |
+| `overageRemaining` | Billable overage registrations still available this month. |
+| `additionalRemaining` | Approved extra registrations still available this month. |
+| `nextSource` | Where the next registration will be counted: `credit`, `included`, `overage`, `approved_additional`, or `null` when none is available. |
+| `billingPeriod`, `overageRateChf` | Billing month and applicable per-registration overage rate in CHF, when provided. |
 
 ## Registration And Approval Responses
 
@@ -189,4 +248,4 @@ records, `1` means Delegated registration and `2` means account-approved
 registration. Receipts show these modes as `delegated` and
 `account-approved`.
 
-[Account Key Directory data dictionary](https://github.com/squaredant/digitalownership-contracts/blob/v2.0.0-rc.1/contracts/AccountKeyDirectoryV2.data-dictionary.md)
+The contract reference documents the underlying fields. [Account Key Directory data dictionary](https://github.com/squaredant/digitalownership-contracts/blob/v2.0.0-rc.1/contracts/AccountKeyDirectoryV2.data-dictionary.md) · [Registry data dictionary](https://github.com/squaredant/digitalownership-contracts/blob/v2.0.0-rc.1/contracts/DigitalOwnershipRegistryV2.data-dictionary.md)
