@@ -220,6 +220,28 @@ inventories. Verification also compares every declared output with its saved
 fingerprint. The attestation records the relationship you declare between
 those inputs and outputs. Proving execution requires separate evidence.
 
+### Record execution and deployment
+
+If your run produces an execution log, list it under `declaredOutputs` before
+`provenance prepare`. Have the runner record the command, start and finish
+times, and exit status. Keep credentials and sensitive data out of the log.
+`provenance attest` fingerprints the log alongside the other outputs. If
+your workflow exports sign-in or approval logs during the run, you can also
+declare those files as outputs when you need them. Include only entries
+appropriate for the people who will receive the capsule.
+
+If the same run deploys the output, declare the deployment record as another
+output. Have the deployment process record the target environment, release
+identifier, and fingerprint of the artifact it actually deployed.
+
+If you deploy later, keep working in the same project folder. From that
+folder, use `provenance init --kind software-run --out evidence/deployment.template.json`
+to create a template for the deployment run. Under `artifacts`, reference the
+model and training attestation at their existing paths, along with the
+deployment script and any configuration it uses. Declare the deployment
+record under `declaredOutputs`. Prepare the deployment lineage, run the
+deployment, then attest the deployment record.
+
 ## 7. Verify and retain evidence
 
 Local verification checks every declared output, the attestation, lineage, every declared artifact, and each declared dataset inventory without network access:
@@ -230,6 +252,11 @@ digitalownership provenance verify --base-dir . \
 ```
 
 Then verify registered files through the normal V2 CLI verifier or the direct RPC verifier. Retain the original input manifest, lineage, outputs, attestation, and every receipt together. The receipt records the V2 registry key, transaction, signing device, and authorization path; it is not a substitute for the original file it fingerprints.
+
+The attestation already exists when someone approves its registration, so
+it cannot contain a log entry for that later approval. If your organisation
+keeps such a log, store the entry with the registration receipt. This record
+is optional. You can still verify the run without it.
 
 ## Export a provenance time capsule
 
@@ -261,6 +288,14 @@ The included README gives reviewers separate commands for local provenance
 verification and direct on-chain verification. The local check uses the
 bundled verifier and requires Node.js and its npm dependencies. Both checks
 can run without the DigitalOwnership API.
+
+For separate training and deployment runs, export a capsule from each registered
+attestation. The deployment capsule includes the training attestation JSON if
+declared as an input. The training capsule supplies the files referenced by
+that JSON because the exporter follows one run at a time. Verify both capsules
+locally, then compare the model and training attestation fingerprints across
+them. Also compare the deployed artifact fingerprint recorded by the deployment
+process with the retained model.
 
 ## Reference: schemas and commands
 
