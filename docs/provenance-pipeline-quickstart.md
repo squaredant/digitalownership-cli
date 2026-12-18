@@ -1,19 +1,26 @@
 # Run provenance quick start
 
-Create tamper-evident evidence for model development, AI pipelines, and software-generated outputs. The dataset manifest describes the inputs, the lineage describes the planned run, and the attestation ties the completed output to that lineage.
+Create independently verifiable evidence for model development, AI pipelines,
+and software-generated outputs in four steps.
+
+1. **Dataset manifest.** Record the fingerprints of your input data.
+2. **Run lineage.** Declare your source files, configuration, environment, run
+   command, and expected outputs. Prepare the lineage before running the code.
+3. **Run.** Execute your command and retain the outputs.
+4. **Run attestation.** Link the lineage to the fingerprints of the completed
+   outputs.
+
+Register selected records on-chain to give them independently verifiable
+timestamps. Retain the declared files, records, receipts, and verification
+tools together in a provenance time capsule.
 
 ```mermaid
 flowchart LR
-    A[Inventory data] --> M[Dataset manifest]
-    M --> D[Register dataset manifest]
-    D --> L[Prepare and register lineage]
-    C[Code, config and environment] --> L
-    L --> R[Run the command from the lineage]
-    R --> O[Register output]
-    L --> T[Attest the run]
-    O --> T
-    T --> S[Register attestation]
-    S --> V[Verify and retain evidence]
+    D["Dataset manifest and declared inputs"] --> L["Run lineage"]
+    L --> R["Software run"]
+    R --> O["Declared outputs"]
+    L --> A["Run attestation"]
+    O --> A
 ```
 
 ## 1. Set up a registration device
@@ -39,6 +46,24 @@ Add your files before preparing lineage:
 | `evidence/` | The generated editable template, manifests, and registration receipts. |
 
 Open `evidence/software-run.template.json`. Edit the artifact paths and the run command, source revision, parameters, and planned output path. Declare each relevant source file in `artifacts`. The planned output can still be missing at this stage. For a model, initialize with `--kind training-run` and edit `evidence/training.template.json` instead.
+
+### Registration sequence
+
+The following diagram shows the registration and verification steps covered in the rest of this guide.
+
+```mermaid
+flowchart LR
+    A[Inventory data] --> M[Dataset manifest]
+    M --> D[Register dataset manifest]
+    D --> L[Prepare and register lineage]
+    C[Code, config and environment] --> L
+    L --> R[Run the command from the lineage]
+    R --> O[Register output]
+    L --> T[Attest the run]
+    O --> T
+    T --> S[Register attestation]
+    S --> V[Verify and retain evidence]
+```
 
 ## 3. Inventory the inputs and register the dataset manifest
 
