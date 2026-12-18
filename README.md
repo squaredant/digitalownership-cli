@@ -20,6 +20,8 @@ Register files from your terminal or CI workflow and retain independently verifi
 
 [Register with a Delegated device](docs/registration.md#unattended-registration) or [set up GitHub Actions](examples/github-actions/README.md) to register a release automatically.
 
+[See how GitHub Actions, CLI provenance, and WordPress go from approval to verification](https://digitalownership.squaredant.com/how-it-works#workflow-overview).
+
 ## Retain and verify
 
 [Save receipts and create time capsules](docs/registration.md#retain-evidence). [Verify a retained file](docs/cli-manual.md#verify-a-registered-file) with the CLI or a standalone RPC verifier.

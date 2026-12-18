@@ -211,6 +211,7 @@ It also includes these fields:
 | `transaction-hash`, `chainId`, `registryKey` | Transaction, network, and registration key to match. |
 | `rpc-url` | Default public RPC endpoint for a supported network, when included. |
 | `action`, `archivePath`, `registryKey` | Capsule creation result. These identify the operation, local ZIP path, and key of the primary registered file. |
+| `registrationOrder` | Registration sequence review: `In order`, `Out of order`, or `Incomplete` when evidence is insufficient to confirm the complete sequence. Separate from file integrity and individual registration results. |
 | `verifiedRegistrations`, `missingReceipts` | In the provenance capsule creation result, the count checked at export time and the referenced registrations that lack a bundled receipt. |
 
 ### Registration allowance fields

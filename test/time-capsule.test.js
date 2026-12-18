@@ -10,6 +10,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { ethers } from "ethers";
 import { unzipSync } from "fflate";
+import { provenanceTimeline } from "../lib/provenance-timeline.js";
 import { createTimeCapsule } from "../lib/time-capsule.js";
 
 test("packages verified bytes and rejects an unrelated transaction", async (t) => {
@@ -34,6 +35,7 @@ test("packages verified bytes and rejects an unrelated transaction", async (t) =
     "event DocumentRegistered(bytes32 indexed registryKey,bytes32 indexed emailClaimHash,address indexed deviceAddress,address approvalDeviceAddress,uint32 accountEpoch,uint64 registeredAt,uint8 authorizationMode)",
   ]);
   const transactionKeys = new Map([[transactionHash, registryKey]]);
+  const registrationTimes = new Map([[registryKey, 1700000000]]);
   let matchingEvent = true;
   const server = createServer(async (req, res) => {
     let body = "";
@@ -47,11 +49,11 @@ test("packages verified bytes and rejects an unrelated transaction", async (t) =
         if (to === directory) result = abi.encode(["bool"], [true]);
         else if (data.startsWith(registry.getFunction("accountKeyDirectory").selector)) {
           result = registry.encodeFunctionResult("accountKeyDirectory", [directory]);
-        } else result = registry.encodeFunctionResult("getRegistration", [claim, signer, ethers.ZeroAddress, 1, 1700000000, 1, true]);
+        } else result = registry.encodeFunctionResult("getRegistration", [claim, signer, ethers.ZeroAddress, 1, registrationTimes.get(registry.decodeFunctionData("getRegistration", data)[0]), 1, true]);
       }
       if (method === "eth_getTransactionReceipt") {
         const event = registry.encodeEventLog("DocumentRegistered", [
-          matchingEvent ? transactionKeys.get(params[0]) : ethers.ZeroHash, claim, signer, ethers.ZeroAddress, 1, 1700000000, 1,
+          matchingEvent ? transactionKeys.get(params[0]) : ethers.ZeroHash, claim, signer, ethers.ZeroAddress, 1, registrationTimes.get(transactionKeys.get(params[0])), 1,
         ]);
         result = {
           hash: params[0], transactionHash: params[0], blockHash, blockNumber: "0x1", transactionIndex: "0x0",
@@ -106,21 +108,24 @@ test("packages verified bytes and rejects an unrelated transaction", async (t) =
   const lineage = "evidence/training-v1.lineage.json";
   const attestationFile = path.join(project, attestation);
   await writeFile(path.join(project, "private-note.txt"), "do not export");
-  async function makeReceipt(file, suffix) {
+  async function makeReceipt(file, suffix, timestamp) {
     const hash = createHash("sha512").update(await readFile(path.join(project, file))).digest("hex");
     const key = ethers.keccak256(abi.encode(["bytes32", "bytes32", "bytes32"], [keyType, ethers.id(hash), claim]));
     const tx = "0x" + suffix.repeat(32);
     transactionKeys.set(tx, key);
+    registrationTimes.set(key, timestamp);
     const destination = path.join(folder, `receipt-${suffix}.json`);
     await writeFile(destination, JSON.stringify({ ...receiptData, documentHash: hash, registryKey: key, transactionHash: tx }));
     return destination;
   }
-  const primary = await makeReceipt(attestation, "66");
-  const secondary = await makeReceipt(lineage, "77");
-  const outputReceipt = await makeReceipt("artifacts/model-v1.json", "88");
+  const primary = await makeReceipt(attestation, "66", 1700000180);
+  const secondary = await makeReceipt(lineage, "77", 1700000060);
+  const outputReceipt = await makeReceipt("artifacts/model-v1.json", "88", 1700000120);
+  const datasetReceipt = await makeReceipt("evidence/training-data-v1.dataset-manifest.json", "99", 1700000000);
   const modelReceipt = "model.digitalownership.json";
   await mkdir(path.join(project, "evidence/receipts"), { recursive: true });
   await cp(outputReceipt, path.join(project, "evidence/receipts", modelReceipt));
+  await cp(datasetReceipt, path.join(project, "evidence/receipts", "dataset.digitalownership.json"));
   const provenanceZip = path.join(folder, "provenance.zip");
   const run = promisify(execFile);
   const { stdout } = await run(process.execPath, [
@@ -129,8 +134,17 @@ test("packages verified bytes and rejects an unrelated transaction", async (t) =
     "--include-provenance", "--base-dir", ".", "--provenance-receipt", secondary,
     "--rpc-url", options["rpc-url"], "--out", provenanceZip,
   ], { cwd: project });
-  assert.equal(JSON.parse(stdout).v2.verifiedRegistrations, 3);
+  assert.equal(JSON.parse(stdout).v2.verifiedRegistrations, 4);
+  assert.equal(JSON.parse(stdout).v2.registrationOrder, "In order");
   const bundle = unzipSync(await readFile(provenanceZip));
+  const capsuleReadme = Buffer.from(bundle["README.md"]).toString();
+  assert.match(capsuleReadme, /Registration order: \*\*In order\*\*/);
+  assert.match(capsuleReadme, /Dataset manifest.*2023-11-14T22:13:20.000Z/);
+  assert.match(capsuleReadme, /Run lineage.*2023-11-14T22:14:20.000Z.*1m 0s/);
+  assert.match(capsuleReadme, /### Local evidence without a matching receipt\n\n- <code>artifacts\/train.py<\/code>/);
+  assert.match(capsuleReadme, /- <code>artifacts\/training-config.json<\/code>/);
+  assert.match(capsuleReadme, /automatically uses the bundled public RPC endpoint for Arbitrum Sepolia/);
+  assert.ok(capsuleReadme.includes("https://sepolia-rollup.arbitrum.io/rpc"));
   assert.ok(bundle[`project/${attestation}`]);
   assert.ok(bundle[`project/${lineage}`]);
   assert.ok(Object.keys(bundle).some((entry) => entry.startsWith("project/data/")));
@@ -150,7 +164,13 @@ test("packages verified bytes and rejects an unrelated transaction", async (t) =
     cwd: extracted, env: { ...process.env, DIGITALOWNERSHIP_V2_RPC_URL: options["rpc-url"] },
   });
   assert.match(onchain.stdout, /PASS artifacts\/model-v1\.json/);
-  assert.match(onchain.stdout, /3\/3 bundled registrations passed/);
+  assert.match(onchain.stdout, /4\/4 bundled registrations passed/);
+  assert.match(onchain.stdout, /Registration order: In order/);
+  registrationTimes.set(transactionKeys.get("0x" + "77".repeat(32)), 1700000240);
+  const wrongOrder = await run(process.execPath, [...command, "--onchain"], {
+    cwd: extracted, env: { ...process.env, DIGITALOWNERSHIP_V2_RPC_URL: options["rpc-url"] },
+  });
+  assert.match(wrongOrder.stdout, /Registration order: Out of order/);
   await writeFile(path.join(extracted, "project/artifacts/model-v1.json"), "{}");
   await assert.rejects(run(process.execPath, command, { cwd: extracted }), /Output model hash mismatch/);
   await writeFile(path.join(project, "artifacts/model-v1.json"), "{}");
@@ -161,4 +181,21 @@ test("packages verified bytes and rejects an unrelated transaction", async (t) =
 
   matchingEvent = false;
   await assert.rejects(createTimeCapsule(source, { ...options, out: path.join(folder, "bad.zip") }), /expected confirmed Registry event/);
+});
+
+test("timeline distinguishes absent anchors and tied registrations from confirmed order", () => {
+  const verified = { artifacts: { data: { path: "data.json", role: "dataset-manifest" } } };
+  const attestation = { lineage: { path: "lineage.json" }, outputs: { model: { path: "model.bin" } } };
+  const files = ["data.json", "lineage.json", "model.bin", "attestation.json"];
+  const registrations = files.map((file, index) => ({
+    file, verification: {
+      registryKey: String(index),
+      chainId: "42161", registration: { registeredAt: "1700000000" },
+      transaction: { blockNumber: 12 },
+    },
+  }));
+  assert.equal(provenanceTimeline("attestation.json", attestation, verified, registrations).status, "Incomplete");
+  registrations.forEach(({ verification }, index) => { verification.transaction.blockNumber += index; });
+  assert.equal(provenanceTimeline("attestation.json", attestation, verified, registrations).status, "In order");
+  assert.equal(provenanceTimeline("attestation.json", attestation, verified, registrations.slice(1)).status, "Incomplete");
 });

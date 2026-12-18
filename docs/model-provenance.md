@@ -278,6 +278,22 @@ via RPC and lists referenced registrations whose receipts are missing.
 Original receipt filenames are preserved under `receipts/`, grouped by the
 project file they cover. Saved RPC results go in `verification-at-export/`.
 
+The capsule README includes a registration timeline with UTC timestamps,
+intervals between registrations, and a workflow diagram. The order check
+compares registered inputs, lineage, outputs, and attestation. It reports
+out-of-order registrations and identifies incomplete checks, including stages
+without a verified registration. Files without receipts remain covered by
+local provenance verification. The included `--onchain` verifier refreshes
+the timeline using live RPC results. Registration intervals show when the
+evidence was anchored. To measure actual run duration, retain a run log.
+
+For verification of an extracted capsule, the bundled verifier automatically
+uses the public RPC endpoint for Arbitrum One or Arbitrum Sepolia, as recorded
+in the capsule. Run the README command directly. If
+`DIGITALOWNERSHIP_V2_RPC_URL` is set, it overrides that endpoint and must point
+to the same network. For a chain without a bundled endpoint, set the variable
+before verification.
+
 The capsule preserves the relative paths of declared inputs and outputs,
 including files listed in dataset manifests. To include a document, declare
 it under `artifacts` before preparing the lineage, or under `declaredOutputs`
