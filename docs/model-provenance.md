@@ -34,15 +34,19 @@ digitalownership provenance init --kind software-run --out ./evidence/software-r
 ## 2. Understand the record chain
 
 ```mermaid
-flowchart TD
-    A[Add declared source, inputs, configuration, and environment] --> B[Create closed dataset manifest]
-    B --> C[Prepare lineage declaration]
-    C --> D[Register lineage before the run]
-    D --> E[Run the software]
-    E --> F[Register the exact output]
-    F --> G[Create and register run attestation]
-    G --> H[Verify retained files and on-chain receipts]
+flowchart LR
+    D["Dataset manifest and declared inputs"] --> L["Run lineage"]
+    L --> R["Software run"]
+    R --> O["Declared outputs"]
+    L --> A["Run attestation"]
+    O --> A
 ```
+
+This is also the overview included in the provenance time capsule. When
+using registrations, register selected inputs and the lineage before the run,
+then register selected outputs and the completed attestation. The capsule's
+registration timeline checks the order and reports the intervals between
+confirmed registrations.
 
 The lineage declaration exists before the output. The run attestation exists after it hashes the output. The output must not contain the attestation key: adding that later would change the output, requiring a new attestation, which would change the output again. A JSON output may instead contain the already-existing lineage SHA-512.
 
